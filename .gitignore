@@ -10,3 +10,12 @@ KultrDLKit/Package.resolved
 shots/
 *.log
 __pycache__/
+
+# Signing keys and credentials: never commit (see CLAUDE.md)
+*.p12
+*.jks
+*.keystore
+*.p8
+*.pem
+*.mobileprovision
+.env
