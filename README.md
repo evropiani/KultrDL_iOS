@@ -143,7 +143,7 @@ workflow runs the package tests, builds the IPA and publishes it as the
 GitHub release `v<version>` (replacing its IPA when the release exists). It
 then adds the release to the AltStore / SideStore source in the gist
 ([evropiani.json](https://gist.github.com/evropiani/6e3a3c18525a228d03924674430c4d48),
-by `.github/scripts/update-source.py`, with the store page from
+by Kultr_iOS's `.github/scripts/build-source.py`, with the store page from
 `.github/source/kultrdl.json`), using the `GIST_TOKEN` secret.
 
 To fix YouTube for everyone without a release, edit
