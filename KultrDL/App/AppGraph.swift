@@ -1,5 +1,6 @@
 import Foundation
 import KultrDLCore
+import UIKit
 
 /**
  * The app's object graph, built once and reached through [AppGraph.shared]
@@ -61,6 +62,22 @@ final class AppGraph {
         downloads.recover()
         updateEngineIfDue()
         recommender.schedule()
+        warmUpYouTube()
+        NotificationCenter.default.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [unowned self] _ in
+            MainActor.assumeIsolated { self.warmUpYouTube() }
+        }
+    }
+
+    /**
+     * Starts a YouTube session (and, for a client that needs it, reads the
+     * player for the challenge solver) while the app opens, so the first
+     * song doesn't wait for it. Does nothing while the session is fresh.
+     */
+    func warmUpYouTube() {
+        let config = engine.config
+        let client = config.client(settings.settings.youtubeClient) ?? config.clients.first
+        let youtube = engine.youtube
+        Task.detached(priority: .utility) { await youtube.warmUp(client: client) }
     }
 
     /** Looks for newer YouTube clients once a day, when that is switched on. */

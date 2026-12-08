@@ -52,6 +52,8 @@ struct Probe {
         let youtube = YouTubePlayer(http: http, solver: solver, config: { EngineConfig.builtIn })
         let finder = StreamFinder(catalog: catalog, youtube: youtube)
 
+        // First, while YouTube hasn't seen this address yet: it turns datacenter addresses away after a few requests.
+        if wanted("timing") { await timing(youtube, http) }
         if wanted("search") { await search(catalog) }
         if wanted("links") { await links(catalog) }
         if wanted("youtube") { await youTube(youtube) }
@@ -173,6 +175,69 @@ struct Probe {
         await check("fallback order") {
             let s = try await youtube.streams(id)
             return "served by \(s.client.key)"
+        }
+    }
+
+    // ------------------------------------------------------------ timing --
+
+    /**
+     * How long a song takes to start, step by step, the way the app plays
+     * it: the session, the player request per client (with the ad wait
+     * YouTube asks for), and the first 256 KB of the stream, asked at once
+     * and, when refused while the ads would still play, again after them.
+     */
+    static func timing(_ youtube: YouTubePlayer, _ http: Http) async {
+        section("Time to play (YouTube)")
+        await check("session (visitor id)") {
+            let start = Date()
+            await youtube.warmUp(client: EngineConfig.builtIn.clients.first)
+            return String(format: "%.2fs", Date().timeIntervalSince(start))
+        }
+        let songs = ["4D7u5KF7SP8", "5NV6Rdv1a3I"]
+        for client in EngineConfig.builtIn.clients {
+            for id in songs {
+                await check("\(client.key) \(id)") {
+                    let t0 = Date()
+                    let s = try await youtube.streams(id, client: client)
+                    let asked = Date().timeIntervalSince(t0)
+                    let wait = max(0, s.availableAt.timeIntervalSinceNow)
+                    guard let f = s.bestAAC ?? s.bestOpus else {
+                        return String(format: "player %.2fs, no audio file%@", asked, s.hlsManifestUrl == nil ? "" : ", HLS only")
+                    }
+                    let hasN = f.url.contains("&n=") || f.url.contains("?n=")
+                    func head() async throws -> (Int, Double, Int) {
+                        var req = URLRequest(url: URL(string: f.url)!)
+                        for (k, v) in s.headers { req.setValue(v, forHTTPHeaderField: k) }
+                        req.setValue("bytes=0-262143", forHTTPHeaderField: "Range")
+                        let t = Date()
+                        let (data, response) = try await http.session.data(for: req)
+                        return ((response as? HTTPURLResponse)?.statusCode ?? 0, Date().timeIntervalSince(t), data.count)
+                    }
+                    var (code, took, bytes) = try await head()
+                    var note = ""
+                    if code == 403, wait > 0 {
+                        try await Task.sleep(nanoseconds: UInt64((wait + 0.5) * 1_000_000_000))
+                        (code, took, bytes) = try await head()
+                        note = String(format: " (403 at once; after the %.0fs ad wait: %d)", wait, code)
+                    }
+                    var line = String(format: "player %.2fs, ads %.0fs, itag %d%@, first 256 KB: HTTP %d in %.2fs (%d KB)%@", asked, wait, f.itag, hasN ? " n" : "", code, took, bytes / 1024, note)
+                    if (200..<300).contains(code) {
+                        var req = URLRequest(url: URL(string: f.url)!)
+                        for (k, v) in s.headers { req.setValue(v, forHTTPHeaderField: k) }
+                        req.setValue("bytes=262144-1310719", forHTTPHeaderField: "Range")
+                        let t = Date()
+                        let (data, _) = try await http.session.data(for: req)
+                        line += String(format: ", next MB in %.2fs (%.0f KB/s)", Date().timeIntervalSince(t), Double(data.count) / 1024 / max(0.001, Date().timeIntervalSince(t)))
+                    }
+                    guard (200..<300).contains(code) else { throw KultrError(line) }
+                    return line
+                }
+            }
+        }
+        await check("watch page (no longer fetched)") {
+            let t = Date()
+            let page = try await http.get("https://www.youtube.com/watch?v=5NV6Rdv1a3I", headers: YouTubePlayer.browserHeaders)
+            return String(format: "%.2fs, %d KB", Date().timeIntervalSince(t), page.utf8.count / 1024)
         }
     }
 

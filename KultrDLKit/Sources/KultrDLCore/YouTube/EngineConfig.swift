@@ -70,9 +70,18 @@ public struct EngineConfig: Codable, Equatable, Sendable {
 
     public static let updateUrl = "https://raw.githubusercontent.com/evropiani/KultrDL_iOS/main/engine/youtube.json"
 
+    /**
+     * The clients in the order they are tried, as yt-dlp lists them
+     * (2026.12): the Vision Pro app first, which needs no JavaScript and
+     * gives AAC files, then YouTube's iPhone app for creators (AAC, no
+     * proof-of-origin token), then the TV and embedded players, whose links
+     * need the challenge solver. The Android VR and iPhone YouTube clients
+     * are left out: YouTube refuses their file links without a
+     * proof-of-origin token, which only showed as a failed song after a wait.
+     */
     public static let builtIn = EngineConfig(
-        version: 1,
-        updated: "2026-08-19",
+        version: 2,
+        updated: "2026-12-08",
         clients: [
             InnerTubeClient(
                 key: "visionos", label: "visionOS client", clientName: "VISIONOS", clientVersion: "1.02", clientNameId: 101,
@@ -81,13 +90,21 @@ public struct EngineConfig: Codable, Equatable, Sendable {
                 requiresJS: false
             ),
             InnerTubeClient(
-                key: "tv", label: "TV client", clientName: "TVHTML5", clientVersion: "7.20260707.07.00", clientNameId: 7,
-                userAgent: "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/25.lts.30.1034943-gold (unlike Gecko), Unknown_TV_Unknown_0/Unknown (Unknown, Unknown)",
+                key: "ios_producer", label: "YouTube Create client", clientName: "IOS_PRODUCER", clientVersion: "0.147.945", clientNameId: 92,
+                userAgent: "com.google.ios.youtubeproducer/0.147.945 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
+                deviceMake: "Apple", deviceModel: "iPhone16,2", osName: "iPhone", osVersion: "18.3.2.22D82",
+                requiresJS: false
+            ),
+            InnerTubeClient(
+                key: "tv_samsung", label: "Samsung TV client", clientName: "TVHTML5", clientVersion: "5.20260707", clientNameId: 7,
+                userAgent: "Mozilla/5.0 (SMART-TV; Linux; Tizen 2.4.0) AppleWebKit/538.1 (KHTML, like Gecko) Version/2.4.0 TV Safari/538.1",
+                deviceMake: "Samsung", deviceModel: "UKS9800", osName: "Tizen", osVersion: "2.4.0",
                 requiresJS: true
             ),
             InnerTubeClient(
-                key: "web_embedded", label: "Embedded player", clientName: "WEB_EMBEDDED_PLAYER", clientVersion: "2.20260708.00.00", clientNameId: 56,
-                requiresJS: true, embedded: true
+                key: "tv", label: "TV client", clientName: "TVHTML5", clientVersion: "7.20260707.07.00", clientNameId: 7,
+                userAgent: "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/25.lts.30.1034943-gold (unlike Gecko), Unknown_TV_Unknown_0/Unknown (Unknown, Unknown)",
+                requiresJS: true
             ),
             InnerTubeClient(
                 key: "tv_downgraded", label: "Older TV client", clientName: "TVHTML5", clientVersion: "5.20260707", clientNameId: 7,
@@ -95,23 +112,16 @@ public struct EngineConfig: Codable, Equatable, Sendable {
                 requiresJS: true
             ),
             InnerTubeClient(
-                key: "android_vr", label: "Android VR client", clientName: "ANDROID_VR", clientVersion: "1.65.10", clientNameId: 28,
-                userAgent: "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
-                deviceMake: "Oculus", deviceModel: "Quest 3", osName: "Android", osVersion: "12L", androidSdkVersion: 32,
-                requiresJS: false
-            ),
-            InnerTubeClient(
-                key: "ios", label: "iOS client", clientName: "IOS", clientVersion: "21.26.4", clientNameId: 5,
-                userAgent: "com.google.ios.youtube/21.26.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
-                deviceMake: "Apple", deviceModel: "iPhone16,2", osName: "iPhone", osVersion: "18.3.2.22D82",
-                requiresJS: false
+                key: "web_embedded", label: "Embedded player", clientName: "WEB_EMBEDDED_PLAYER", clientVersion: "2.20260708.00.00", clientNameId: 56,
+                userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/15.5 Safari/605.1.15,gzip(gfe)",
+                requiresJS: true, embedded: true
             ),
         ],
         musicClientVersion: "1.20260707.12.00",
         webClientVersion: "2.20260708.00.00",
         solverLibUrl: nil,
         solverCoreUrl: nil,
-        solverVersion: "0.8.0"
+        solverVersion: "0.9.0"
     )
 
     public func client(_ key: String) -> InnerTubeClient? { clients.first { $0.key == key } }

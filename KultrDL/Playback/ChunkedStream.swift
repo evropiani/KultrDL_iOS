@@ -95,8 +95,15 @@ final class ChunkedStream: NSObject, AVAssetResourceLoaderDelegate, @unchecked S
 
     /** One range from the site; learns the file's length from the reply. */
     private func fetch(from: Int64, to: Int64) async throws -> Data {
-        let (data, response) = try await session.data(for: request(from: from, to: to))
-        guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+        var (data, response) = try await session.data(for: request(from: from, to: to))
+        guard var http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+        if http.statusCode == 403 || http.statusCode == 401, let wait = stream.availableAt?.timeIntervalSinceNow, wait > 0 {
+            // Held back for as long as a pre-roll ad would have played: ask again once that's over.
+            try await Task.sleep(nanoseconds: UInt64((min(wait, 30) + 0.5) * 1_000_000_000))
+            (data, response) = try await session.data(for: request(from: from, to: to))
+            guard let again = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+            http = again
+        }
         if http.statusCode == 403 || http.statusCode == 401 || http.statusCode == 410 {
             onRefused(http.statusCode)
             throw StreamForbidden(code: http.statusCode)
@@ -118,9 +125,6 @@ final class ChunkedStream: NSObject, AVAssetResourceLoaderDelegate, @unchecked S
         do {
             // A song got ready ahead starts from the bytes already here.
             let head = StreamHeads.shared.head(stream.url)
-            if head == nil, let wait = stream.availableAt?.timeIntervalSinceNow, wait > 0 {
-                try await Task.sleep(nanoseconds: UInt64(min(wait, 15) * 1_000_000_000))
-            }
             if let info = loading.contentInformationRequest {
                 if currentLength() == nil, let total = head?.total { queue.sync { totalLength = total } }
                 if currentLength() == nil { _ = try await fetch(from: 0, to: 1) }
@@ -207,13 +211,49 @@ final class StreamHeads: @unchecked Sendable {
         while order.count > Self.kept { heads[order.removeFirst()] = nil }
     }
 
-    /** Fetches the start of [stream] and keeps it; returns the site's HTTP status. */
+    private var running: [String: Task<Int, Error>] = [:]
+
+    /**
+     * Fetches the start of [stream] and keeps it; returns the site's HTTP
+     * status. Asked twice at once (the song now and the same one got ready
+     * ahead), it fetches once.
+     *
+     * YouTube says how long the pre-roll ads would have played, and may
+     * hold a stream back until then. Most streams aren't held back, so the
+     * start is asked for at once; only when that's refused while the ads
+     * would still be playing is it asked for again once they'd be over.
+     * Waiting first (as before) delayed every song by the length of its ads.
+     */
     func fetch(_ stream: MediaStream) async throws -> Int {
         if head(stream.url) != nil { return 206 }
-        guard let url = URL(string: stream.url) else { throw URLError(.badURL) }
-        if let wait = stream.availableAt?.timeIntervalSinceNow, wait > 0 {
-            try await Task.sleep(nanoseconds: UInt64(min(wait, 15) * 1_000_000_000))
+        lock.lock()
+        let task: Task<Int, Error>
+        if let existing = running[stream.url] {
+            task = existing
+        } else {
+            task = Task { try await self.load(stream) }
+            running[stream.url] = task
         }
+        lock.unlock()
+        defer {
+            lock.lock()
+            if running[stream.url] == task { running[stream.url] = nil }
+            lock.unlock()
+        }
+        return try await task.value
+    }
+
+    private func load(_ stream: MediaStream) async throws -> Int {
+        let code = try await request(stream)
+        if code == 403 || code == 401, let wait = stream.availableAt?.timeIntervalSinceNow, wait > 0 {
+            try await Task.sleep(nanoseconds: UInt64((min(wait, 30) + 0.5) * 1_000_000_000))
+            return try await request(stream)
+        }
+        return code
+    }
+
+    private func request(_ stream: MediaStream) async throws -> Int {
+        guard let url = URL(string: stream.url) else { throw URLError(.badURL) }
         var request = URLRequest(url: url)
         request.setValue(Http.browserUserAgent, forHTTPHeaderField: "User-Agent")
         for (key, value) in stream.headers { request.setValue(value, forHTTPHeaderField: key) }

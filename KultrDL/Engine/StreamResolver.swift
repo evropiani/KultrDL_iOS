@@ -65,28 +65,42 @@ final class StreamResolver {
         Task {
             defer { preparing.remove(track.id) }
             do {
-                let how = try await ready(track)
-                print("KultrDL: Ready ahead: \(track.artist) – \(track.title) (\(how))")
+                _ = try await prepare(track)
+                print("KultrDL: Ready ahead: \(track.artist) – \(track.title)")
             } catch {
                 print("KultrDL: Couldn't get \(track.artist) – \(track.title) ready ahead: \(describe(error))")
             }
         }
     }
 
-    /** Resolves [track] and fetches the start of its stream; says how it will play. */
-    private func ready(_ track: Track) async throws -> String {
+    /**
+     * What the player opens for [track]: resolved, and for a stream its
+     * first bytes fetched (see StreamHeads). That costs no extra time, since
+     * the player starts from those bytes, and a stream YouTube refuses (403)
+     * is answered at once with the next client, instead of after AVPlayer
+     * has given up on it.
+     */
+    func prepare(_ track: Track) async throws -> Resolved {
         for _ in 0...graph.engine.config.clients.count {
-            guard case .remote(let stream) = try await resolve(track) else { return "plays from here" }
-            if stream.kind == .hls { return "stream found" }
-            let code = try await StreamHeads.shared.fetch(stream)
-            if (200..<300).contains(code) { return "stream checked" }
+            let resolved = try await resolve(track)
+            guard case .remote(let stream) = resolved, stream.kind == .file else { return resolved }
+            let code: Int
+            do {
+                code = try await StreamHeads.shared.fetch(stream)
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                // Not a refusal: the player asks again itself.
+                return resolved
+            }
+            if (200..<300).contains(code) { return resolved }
             if [401, 403, 410].contains(code), refuse(track.id) {
-                print("KultrDL: YouTube refused the stream of \(track.title) ahead of time; trying another client")
+                print("KultrDL: YouTube refused the stream of \(track.title) (HTTP \(code)); trying another client")
                 continue
             }
             throw KultrError("its stream answered HTTP \(code)")
         }
-        throw KultrError("YouTube refused every client")
+        throw KultrError("YouTube refused every way of playing “\(track.title)” on this network. Try Settings → Engine → Test YouTube.")
     }
 
     func invalidate(_ trackId: String) {

@@ -162,6 +162,9 @@ enum ScreenshotDriver {
         case "servers":
             actions.selectTab(.settings)
             graph.ui.setPath([.servers], for: .settings)
+        case "appearance":
+            actions.selectTab(.settings)
+            graph.ui.setPath([.appearance], for: .settings)
         default:
             actions.selectTab(.home)
         }

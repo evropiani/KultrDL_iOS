@@ -1,6 +1,6 @@
 {
-  "version": 1,
-  "updated": "2026-08-19",
+  "version": 2,
+  "updated": "2026-12-08",
   "clients": [
     {
       "key": "visionos",
@@ -18,6 +18,36 @@
       "host": "www.youtube.com"
     },
     {
+      "key": "ios_producer",
+      "label": "YouTube Create client",
+      "clientName": "IOS_PRODUCER",
+      "clientVersion": "0.147.945",
+      "clientNameId": 92,
+      "userAgent": "com.google.ios.youtubeproducer/0.147.945 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
+      "deviceMake": "Apple",
+      "deviceModel": "iPhone16,2",
+      "osName": "iPhone",
+      "osVersion": "18.3.2.22D82",
+      "requiresJS": false,
+      "embedded": false,
+      "host": "www.youtube.com"
+    },
+    {
+      "key": "tv_samsung",
+      "label": "Samsung TV client",
+      "clientName": "TVHTML5",
+      "clientVersion": "5.20260707",
+      "clientNameId": 7,
+      "userAgent": "Mozilla/5.0 (SMART-TV; Linux; Tizen 2.4.0) AppleWebKit/538.1 (KHTML, like Gecko) Version/2.4.0 TV Safari/538.1",
+      "deviceMake": "Samsung",
+      "deviceModel": "UKS9800",
+      "osName": "Tizen",
+      "osVersion": "2.4.0",
+      "requiresJS": true,
+      "embedded": false,
+      "host": "www.youtube.com"
+    },
+    {
       "key": "tv",
       "label": "TV client",
       "clientName": "TVHTML5",
@@ -26,16 +56,6 @@
       "userAgent": "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/25.lts.30.1034943-gold (unlike Gecko), Unknown_TV_Unknown_0/Unknown (Unknown, Unknown)",
       "requiresJS": true,
       "embedded": false,
-      "host": "www.youtube.com"
-    },
-    {
-      "key": "web_embedded",
-      "label": "Embedded player",
-      "clientName": "WEB_EMBEDDED_PLAYER",
-      "clientVersion": "2.20260708.00.00",
-      "clientNameId": 56,
-      "requiresJS": true,
-      "embedded": true,
       "host": "www.youtube.com"
     },
     {
@@ -50,38 +70,18 @@
       "host": "www.youtube.com"
     },
     {
-      "key": "android_vr",
-      "label": "Android VR client",
-      "clientName": "ANDROID_VR",
-      "clientVersion": "1.65.10",
-      "clientNameId": 28,
-      "userAgent": "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
-      "deviceMake": "Oculus",
-      "deviceModel": "Quest 3",
-      "osName": "Android",
-      "osVersion": "12L",
-      "androidSdkVersion": 32,
-      "requiresJS": false,
-      "embedded": false,
-      "host": "www.youtube.com"
-    },
-    {
-      "key": "ios",
-      "label": "iOS client",
-      "clientName": "IOS",
-      "clientVersion": "21.26.4",
-      "clientNameId": 5,
-      "userAgent": "com.google.ios.youtube/21.26.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
-      "deviceMake": "Apple",
-      "deviceModel": "iPhone16,2",
-      "osName": "iPhone",
-      "osVersion": "18.3.2.22D82",
-      "requiresJS": false,
-      "embedded": false,
+      "key": "web_embedded",
+      "label": "Embedded player",
+      "clientName": "WEB_EMBEDDED_PLAYER",
+      "clientVersion": "2.20260708.00.00",
+      "clientNameId": 56,
+      "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/15.5 Safari/605.1.15,gzip(gfe)",
+      "requiresJS": true,
+      "embedded": true,
       "host": "www.youtube.com"
     }
   ],
   "musicClientVersion": "1.20260707.12.00",
   "webClientVersion": "2.20260708.00.00",
-  "solverVersion": "0.8.0"
+  "solverVersion": "0.9.0"
 }

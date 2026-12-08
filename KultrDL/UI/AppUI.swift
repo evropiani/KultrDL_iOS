@@ -56,6 +56,7 @@ enum Route: Hashable {
     case navidrome
     case blockedArtists
     case recommendations
+    case appearance
 }
 
 /** Navigation and the dialogs any screen can ask for; the root view shows them. */

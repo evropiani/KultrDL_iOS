@@ -284,8 +284,17 @@ private struct PlaybackSettings: View {
 
 // ------------------------------------------------------------ appearance --
 
-private struct AppearanceSettings: View {
+struct AppearanceSettings: View {
     @Environment(\.kultr) private var theme
+    @State private var icon: String? = UIApplication.shared.alternateIconName
+
+    /** The app icons, as in the other K apps: nil is the main one. */
+    private static let icons: [(name: String?, label: String, preview: String)] = [
+        (nil, "Cream", "IconPreviewCream"),
+        ("AppIcon-Ember", "Ember", "IconPreviewEmber"),
+        ("AppIcon-Night", "Night", "IconPreviewNight"),
+        ("AppIcon-Classic", "Classic", "IconPreviewClassic"),
+    ]
 
     var body: some View {
         let s = theme.settings
@@ -298,6 +307,47 @@ private struct AppearanceSettings: View {
                 .pickerStyle(.segmented)
                 .listRowBackground(Color.clear)
                 .listRowInsets(EdgeInsets())
+            }
+            Section {
+                HStack(spacing: 0) {
+                    ForEach(Self.icons, id: \.label) { option in
+                        let selected = icon == option.name
+                        Button {
+                            guard !selected else { return }
+                            Haptics.select()
+                            UIApplication.shared.setAlternateIconName(option.name) { _ in
+                                Task { @MainActor in icon = UIApplication.shared.alternateIconName }
+                            }
+                        } label: {
+                            VStack(spacing: 6) {
+                                Image(option.preview)
+                                    .resizable()
+                                    .scaledToFit()
+                                    .frame(width: 60, height: 60)
+                                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                            .strokeBorder(Color.primary.opacity(0.12), lineWidth: 1)
+                                    )
+                                    .padding(3)
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 17, style: .continuous)
+                                            .strokeBorder(selected ? c.accent : .clear, lineWidth: 3)
+                                    )
+                                Text(option.label)
+                                    .font(KFont.labelSmall)
+                                    .foregroundStyle(selected ? c.ink : c.ink2)
+                            }
+                            .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("\(option.label) icon")
+                        .accessibilityAddTraits(selected ? .isSelected : [])
+                    }
+                }
+                .padding(.vertical, 6)
+            } header: {
+                Text("App icon")
             }
             Section {
                 SettingToggle(

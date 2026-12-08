@@ -30,7 +30,7 @@ public final class JSChallengeSolver: @unchecked Sendable {
     }
 
     /** The version of the bundled solver scripts. */
-    public static let bundledVersion = "0.8.0"
+    public static let bundledVersion = "0.9.0"
 
     static func bundledScripts() -> (lib: String, core: String)? {
         guard
@@ -47,7 +47,7 @@ public final class JSChallengeSolver: @unchecked Sendable {
     // --------------------------------------------------------- player --
 
     private static let playerIdPattern = Rx(#"/s/player/([a-fA-F0-9]{8,})/"#)
-    private static let stsPattern = Rx(#"(?:signatureTimestamp|sts)\s*:\s*([0-9]{5})"#)
+    private static let stsPattern = Rx(#"(?:signatureTimestamp|sts)\s*:\s*([0-9]{5,8})"#)
 
     public static func playerId(_ playerUrl: String) -> String? { playerIdPattern.group(playerUrl) }
 
@@ -102,6 +102,16 @@ public final class JSChallengeSolver: @unchecked Sendable {
     }
 
     // -------------------------------------------------------- solving --
+
+    /**
+     * Reads a new player into the solver's preprocessed form ahead of time
+     * (kept on disk), so the first song that needs it doesn't wait.
+     */
+    public func prepare(_ playerUrl: String) async {
+        let id = Self.playerId(playerUrl) ?? Catalog.hash(playerUrl)
+        guard !FileManager.default.fileExists(atPath: file(id, "pre.js").path) else { return }
+        _ = try? await run(playerUrl: playerUrl, requests: [])
+    }
 
     /** Answers for "n" values: the value to put back in each link. */
     public func solveN(_ challenges: [String], playerUrl: String) async throws -> [String: String] {
@@ -196,6 +206,25 @@ public final class JSChallengeSolver: @unchecked Sendable {
         return result
     }
 
+    /**
+     * What the solver scripts expect around them, as yt-dlp sets it up: the
+     * core (0.9 and later) asks for its parsers with require(), older ones
+     * read them from globals; structuredClone is missing from older
+     * JavaScriptCore.
+     */
+    static let loaderShim = """
+    var __kdlLib = (typeof lib !== "undefined" && lib) ? (lib.lib || lib) : {};
+    Object.assign(globalThis, __kdlLib);
+    function require(name) {
+      var found = __kdlLib[name];
+      if (!found) { throw "Missing library: " + name; }
+      return found;
+    }
+    if (typeof structuredClone !== "function") {
+      globalThis.structuredClone = function (x) { return JSON.parse(JSON.stringify(x)); };
+    }
+    """
+
     /** On [queue] only. */
     private func evaluate(scripts: (lib: String, core: String), player: String?, preprocessed: String?, requests: [(String, [String])]) throws -> String {
         let ctx: JSContext
@@ -207,7 +236,7 @@ public final class JSChallengeSolver: @unchecked Sendable {
                 self?.lastException = exception?.toString()
             }
             lastException = nil
-            fresh.evaluateScript(scripts.lib + "\n;Object.assign(globalThis, lib);\n")
+            fresh.evaluateScript(scripts.lib + "\n;" + Self.loaderShim)
             fresh.evaluateScript(scripts.core)
             if let e = lastException {
                 throw KultrError("The YouTube challenge solver didn't load: \(e)")
@@ -230,7 +259,7 @@ public final class JSChallengeSolver: @unchecked Sendable {
         })
         let field = preprocessed != nil ? "preprocessed_player" : "player"
         let call = "(function(){ var input = \(JSON.obj(input).compact); input['\(field)'] = globalThis.__kdlPlayer; " +
-            "try { return JSON.stringify(jsc(input)); } finally { globalThis.__kdlPlayer = undefined; } })()"
+            "try { return JSON.stringify((typeof jsc === 'function' ? jsc : jsc.default)(input)); } finally { globalThis.__kdlPlayer = undefined; } })()"
         let value = ctx.evaluateScript(call)
         if let e = lastException { throw KultrError("The YouTube challenge solver failed: \(e)") }
         guard let text = value?.toString(), text != "undefined" else { throw KultrError("The YouTube challenge solver gave no answer.") }

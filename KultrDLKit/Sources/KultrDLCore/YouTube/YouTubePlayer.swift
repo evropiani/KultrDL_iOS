@@ -66,6 +66,7 @@ public final class YouTubePlayer: @unchecked Sendable {
     private let config: @Sendable () -> EngineConfig
     private let lock = NSLock()
     private var session: (visitorData: String?, playerUrl: String?, fetched: Date)?
+    private var sessionTask: Task<(visitorData: String?, playerUrl: String?), Never>?
 
     public init(http: Http, solver: JSChallengeSolver, config: @escaping @Sendable () -> EngineConfig) {
         self.http = http
@@ -84,52 +85,118 @@ public final class YouTubePlayer: @unchecked Sendable {
     private static let ytcfgPattern = Rx.s(#"ytcfg\.set\s*\(\s*(\{.+?\})\s*\)\s*;"#)
     private static let iframePlayer = Rx(#"player\\?/([0-9a-fA-F]{8})\\?/"#)
 
-    /** Visitor data and the player's address, from a watch page (kept for half an hour). */
-    private func sessionInfo(_ videoId: String, fresh: Bool = false) async -> (visitorData: String?, playerUrl: String?) {
+    /**
+     * Visitor data, and (only for clients that need the player's
+     * JavaScript) the player's address, kept for half an hour. Visitor data
+     * comes from InnerTube's small visitor_id answer and the player from
+     * iframe_api, rather than a whole watch page (a megabyte or more), so
+     * the first song after opening the app starts sooner. Requests that
+     * arrive together share one fetch.
+     */
+    private func sessionInfo(_ videoId: String, needPlayer: Bool, fresh: Bool = false) async -> (visitorData: String?, playerUrl: String?) {
         lock.lock()
         let known = session
+        let running = sessionTask
         lock.unlock()
-        if !fresh, let known, Date().timeIntervalSince(known.fetched) < 1800, known.visitorData != nil {
+        if !fresh, let known, Date().timeIntervalSince(known.fetched) < 1800, known.visitorData != nil, known.playerUrl != nil || !needPlayer {
             return (known.visitorData, known.playerUrl)
         }
+        if !fresh, let running {
+            let info = await running.value
+            if info.playerUrl != nil || !needPlayer { return info }
+        }
+        let keep = fresh ? nil : known.flatMap { Date().timeIntervalSince($0.fetched) < 1800 ? $0 : nil }
+        let task = Task { () -> (visitorData: String?, playerUrl: String?) in
+            async let visitorFetch = self.visitorData(keeping: keep?.visitorData)
+            async let playerFetch = self.playerUrl(keeping: keep?.playerUrl, needed: needPlayer)
+            var visitor = await visitorFetch
+            var player = await playerFetch
+            if visitor == nil || (needPlayer && player == nil) {
+                // The watch page has both, as yt-dlp reads them.
+                let page = await self.watchPage(videoId)
+                visitor = visitor ?? page.visitorData
+                player = player ?? page.playerUrl
+            }
+            let url = player.map { JSChallengeSolver.canonicalPlayerUrl($0) }
+            self.lock.lock()
+            self.session = (visitor, url, Date())
+            self.lock.unlock()
+            return (visitor, url)
+        }
+        lock.lock()
+        sessionTask = task
+        lock.unlock()
+        let info = await task.value
+        lock.lock()
+        if sessionTask == task { sessionTask = nil }
+        lock.unlock()
+        return info
+    }
+
+    private func visitorData(keeping known: String?) async -> String? {
+        if let known { return known }
+        return await fetchVisitorData()
+    }
+
+    private func playerUrl(keeping known: String?, needed: Bool) async -> String? {
+        if let known { return known }
+        return needed ? await fetchPlayerUrl() : nil
+    }
+
+    /** A visitor id from InnerTube, asked as the web page would. */
+    private func fetchVisitorData() async -> String? {
+        let body: JSON = ["context": ["client": ["clientName": "WEB", "clientVersion": .str(config().webClientVersion), "hl": "en", "gl": "US"]]]
+        return (try? await http.postJSON(
+            "https://www.youtube.com/youtubei/v1/visitor_id?prettyPrint=false",
+            body: body,
+            headers: ["X-YouTube-Client-Name": "1", "X-YouTube-Client-Version": config().webClientVersion, "Origin": "https://www.youtube.com", "Cookie": "SOCS=CAI; PREF=hl=en&tz=UTC"]
+        ))?["responseContext"]?["visitorData"].string
+    }
+
+    /** The current player's address, from the small iframe_api script. */
+    private func fetchPlayerUrl() async -> String? {
+        guard let iframe = try? await http.get("https://www.youtube.com/iframe_api", headers: Self.browserHeaders),
+              let id = Self.iframePlayer.group(iframe) else { return nil }
+        return "/s/player/\(id)/player_ias.vflset/en_US/base.js"
+    }
+
+    private func watchPage(_ videoId: String) async -> (visitorData: String?, playerUrl: String?) {
         var visitor: String?
         var player: String?
-        if let page = try? await http.get(
+        guard let page = try? await http.get(
             "https://www.youtube.com/watch?v=\(videoId)&bpctr=9999999999&has_verified=1",
             headers: Self.browserHeaders
-        ) {
-            for groups in Self.ytcfgPattern.findAll(page) {
-                guard let cfg = JSON.tryParse(groups[1]) else { continue }
-                visitor = visitor ?? cfg["VISITOR_DATA"].string ?? cfg.path("INNERTUBE_CONTEXT", "client", "visitorData").string
-                player = player ?? cfg["PLAYER_JS_URL"].string
-                if player == nil, let configs = cfg["WEB_PLAYER_CONTEXT_CONFIGS"]?.object {
-                    player = configs.entries.compactMap { $0.value["jsUrl"].string }.first
-                }
+        ) else { return (nil, nil) }
+        for groups in Self.ytcfgPattern.findAll(page) {
+            guard let cfg = JSON.tryParse(groups[1]) else { continue }
+            visitor = visitor ?? cfg["VISITOR_DATA"].string ?? cfg.path("INNERTUBE_CONTEXT", "client", "visitorData").string
+            player = player ?? cfg["PLAYER_JS_URL"].string
+            if player == nil, let configs = cfg["WEB_PLAYER_CONTEXT_CONFIGS"]?.object {
+                player = configs.entries.compactMap { $0.value["jsUrl"].string }.first
             }
         }
-        if visitor == nil {
-            // Any InnerTube answer carries visitor data.
-            let body: JSON = ["context": ["client": ["clientName": "WEB", "clientVersion": .str(config().webClientVersion), "hl": "en", "gl": "US"]]]
-            visitor = (try? await http.postJSON(
-                "https://www.youtube.com/youtubei/v1/visitor_id?prettyPrint=false",
-                body: body,
-                headers: ["X-YouTube-Client-Name": "1", "X-YouTube-Client-Version": config().webClientVersion, "Origin": "https://www.youtube.com"]
-            ))?["responseContext"]?["visitorData"].string
+        return (visitor, player)
+    }
+
+    /**
+     * Gets a session ready before the first song is asked for: visitor
+     * data, and when [client] needs the player's JavaScript, the player
+     * fetched and prepared for the challenge solver (kept on disk).
+     */
+    public func warmUp(client: InnerTubeClient?) async {
+        let needPlayer = client?.requiresJS == true
+        let (_, playerUrl) = await sessionInfo("jNQXAC9IVRw", needPlayer: needPlayer)
+        if needPlayer, let playerUrl {
+            _ = try? await solver.signatureTimestamp(playerUrl)
+            await solver.prepare(playerUrl)
         }
-        if player == nil, let iframe = try? await http.get("https://www.youtube.com/iframe_api"), let id = Self.iframePlayer.group(iframe) {
-            player = "/s/player/\(id)/player_ias.vflset/en_US/base.js"
-        }
-        let url = player.map { JSChallengeSolver.canonicalPlayerUrl($0) }
-        lock.lock()
-        session = (visitor, url, Date())
-        lock.unlock()
-        return (visitor, url)
     }
 
     /** Forget the session, so the next request starts a new one. */
     public func resetSession() {
         lock.lock()
         session = nil
+        sessionTask = nil
         lock.unlock()
     }
 
@@ -159,7 +226,7 @@ public final class YouTubePlayer: @unchecked Sendable {
     }
 
     public func streams(_ videoId: String, client: InnerTubeClient) async throws -> YouTubeStreams {
-        let (visitor, playerUrl) = await sessionInfo(videoId)
+        let (visitor, playerUrl) = await sessionInfo(videoId, needPlayer: client.requiresJS)
         var sts: Int?
         if client.requiresJS {
             guard let playerUrl else { throw KultrError("Couldn't find YouTube's player for the \(client.label).") }

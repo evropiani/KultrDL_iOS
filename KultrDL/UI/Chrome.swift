@@ -505,6 +505,7 @@ private struct RouteView: View {
         case .navidrome: NavidromeScreen()
         case .blockedArtists: BlockedArtistsScreen()
         case .recommendations: RecommendationSettings()
+        case .appearance: AppearanceSettings()
         }
     }
 }

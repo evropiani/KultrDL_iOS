@@ -483,7 +483,7 @@ final class PlayerController {
         loadTask = Task { [weak self] in
             guard let self else { return }
             do {
-                let resolved = try await self.graph.resolver.resolve(track)
+                let resolved = try await self.graph.resolver.prepare(track)
                 guard self.loadToken == token else { return }
                 self.attach(resolved, autoplay: autoplay, at: positionMs)
             } catch {
