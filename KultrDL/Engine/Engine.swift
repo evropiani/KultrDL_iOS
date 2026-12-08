@@ -152,21 +152,27 @@ enum YouTubeCheck {
                     lines.append("\(client.label): no audio format")
                     continue
                 }
-                let wait = streams.availableAt.timeIntervalSinceNow
-                if wait > 0 {
-                    try await Task.sleep(nanoseconds: UInt64(min(wait, 10) * 1_000_000_000))
-                }
                 guard let url = URL(string: format.url) else { continue }
                 var request = URLRequest(url: url)
                 request.setValue(Http.browserUserAgent, forHTTPHeaderField: "User-Agent")
                 for (key, value) in streams.headers { request.setValue(value, forHTTPHeaderField: key) }
                 request.setValue("bytes=0-65535", forHTTPHeaderField: "Range")
-                let (_, response) = try await URLSession.shared.data(for: request)
-                let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+                let started = Date()
+                var (_, response) = try await URLSession.shared.data(for: request)
+                var code = (response as? HTTPURLResponse)?.statusCode ?? 0
+                var note = ""
+                // As when playing: asked at once, and again after the ads YouTube names only if refused.
+                let wait = streams.availableAt.timeIntervalSinceNow
+                if code == 403, wait > 0 {
+                    try await Task.sleep(nanoseconds: UInt64((min(wait, 30) + 0.5) * 1_000_000_000))
+                    (_, response) = try await URLSession.shared.data(for: request)
+                    code = (response as? HTTPURLResponse)?.statusCode ?? 0
+                    note = String(format: ", after a %.0f s ad wait", wait)
+                }
                 let family = URLComponents(string: format.url)?.queryItems?.first { $0.name == "ip" }?.value.map { $0.contains(":") ? "IPv6" : "IPv4" } ?? "no ip"
                 let ok = (200..<300).contains(code)
                 lines.append("\(client.label): \(ok ? "works" : "refused")")
-                lines.append("  itag \(format.itag) \(format.mimeType) \(format.codecs), link bound to \(family), HTTP \(code)")
+                lines.append(String(format: "  itag %d %@ %@, link bound to %@, HTTP %d in %.1f s%@", format.itag, format.mimeType, format.codecs, family, code, Date().timeIntervalSince(started), note))
                 if ok && working == nil { working = client }
             } catch is CancellationError {
                 break

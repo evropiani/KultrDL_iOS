@@ -137,12 +137,29 @@ public final class SoundCloud: @unchecked Sendable {
     }
 
     private static let scriptSrc = Rx(#"<script[^>]+src="([^"]+)""#)
-    private static let clientIdPattern = Rx(#"client_id\s*:\s*"([0-9a-zA-Z]{32})""#)
+    private static let clientIdPattern = Rx(#"client_id\s*[:=]\s*"?([0-9a-zA-Z]{32})\b"#)
+    /** The page hands its own key to its scripts: {"hydratable":"apiClient","data":{"id":"…"}}. */
+    private static let hydratedClientId = Rx(#""hydratable"\s*:\s*"apiClient"\s*,\s*"data"\s*:\s*\{\s*"id"\s*:\s*"([0-9a-zA-Z]{32})""#)
 
+    /**
+     * The website's API key: from the page's own data when it's there, else
+     * from its scripts, newest first, wherever they're served from (yt-dlp
+     * reads every script too).
+     */
     private func freshClientId() async throws -> String {
         let page = try await http.get("https://soundcloud.com/")
-        let scripts = Self.scriptSrc.findAll(page).compactMap { $0[1] }
-        for src in scripts.reversed() where src.contains("sndcdn.com") {
+        if let id = Self.hydratedClientId.group(page) {
+            setClientId(id)
+            return id
+        }
+        let scripts = Self.scriptSrc.findAll(page).compactMap { $0[1] }.compactMap { src -> String? in
+            if src.hasPrefix("//") { return "https:" + src }
+            if src.hasPrefix("/") { return "https://soundcloud.com" + src }
+            return src.hasPrefix("http") ? src : nil
+        }
+        for src in scripts.reversed() {
+            // Not the ad and analytics scripts.
+            guard let host = Links.host(src), !host.contains("google"), !host.contains("doubleclick") else { continue }
             guard let script = try? await http.get(src) else { continue }
             if let id = Self.clientIdPattern.group(script) {
                 setClientId(id)
@@ -150,6 +167,14 @@ public final class SoundCloud: @unchecked Sendable {
             }
         }
         throw KultrError("SoundCloud changed its website; its API key couldn't be found.")
+    }
+
+    /** What the probe reports when the key can't be found: how the page looks now. */
+    public func describePage() async -> String {
+        guard let page = try? await http.get("https://soundcloud.com/") else { return "no page" }
+        let hosts = Self.scriptSrc.findAll(page).compactMap { $0[1] }.map { Links.host($0) ?? String($0.prefix(30)) }
+        let title = Rx(#"<title[^>]*>([^<]*)</title>"#).group(page) ?? "-"
+        return "\(page.utf8.count / 1024) KB, title \(title.prefix(60)), apiClient \(page.contains("apiClient")), client_id \(page.contains("client_id")), scripts: \(hosts.joined(separator: " "))"
     }
 
     private func call(_ path: String, _ query: [String: String]) async throws -> JSON {

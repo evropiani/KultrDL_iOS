@@ -45,6 +45,8 @@ the same sources, formats and servers, and backups that move between the two.
   the round search button growing into the field, the mini player as its
   accessory — and a floating glass bar that behaves the same on iOS 17 and 18.
   The whole interface takes its colour from the artwork of what is playing.
+  Four app icons in the colours of the K apps: Cream, Ember, Night and the
+  blue Classic (Settings › Appearance).
 - **Suggestions, made on the phone.** “For you” on Home shows new releases
   from the artists you play, mixes made for you (Daily Mixes, Release Radar,
   Discover, “Because you play…”), albums to try, albums missing from your
@@ -76,10 +78,11 @@ iOS can't run Python or ffmpeg the way Android does, so KultrDL does their
 work natively:
 
 - **Streams** come from YouTube's own player API (the clients yt-dlp uses:
-  visionOS, TV, embedded, Android VR, iOS), with the signature and “n”
-  challenges solved in JavaScriptCore by the same solver scripts as yt-dlp
-  (yt-dlp/ejs). When YouTube refuses one client's stream, the next is tried
-  and the one that works is remembered. SoundCloud and Bandcamp are read from
+  visionOS, YouTube Create for iOS, the TV players, embedded), with the
+  signature and “n” challenges solved in JavaScriptCore by the same solver
+  scripts as yt-dlp (yt-dlp/ejs). A stream's first bytes are fetched before
+  it plays; when YouTube refuses them, the next client is asked at once and
+  the one that works is remembered. SoundCloud and Bandcamp are read from
   their own pages.
 - **YouTube changes often,** so the client versions and solver scripts
   update themselves from [`engine/youtube.json`](engine/youtube.json) in this
@@ -155,6 +158,10 @@ On other branches the workflow builds for the simulator, takes screenshots
 searches, links, every YouTube client, downloads, every conversion, the
 recommendation sources and a whole “For you” page, a throwaway Navidrome, and
 uploads to throwaway FTP, FTPS and SFTP servers with every kind of SSH key.
+It starts by timing a song's start with every YouTube client (the player
+request, the ad wait YouTube names, the first 256 KB and the next megabyte).
+
+The icons are drawn by `tools/make_icon.py` (`pip install shapely pillow`).
 
 ## How it is put together
 

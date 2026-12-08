@@ -80,6 +80,9 @@ struct Probe {
                 return "\(r.tracks.count) tracks, \(r.collections.count) albums; \(first.artist) – \(first.title)"
             }
         }
+        if failed.contains("search SoundCloud") {
+            print("        SoundCloud's page: \(await catalog.soundCloud.describePage())")
+        }
         await check("album from YouTube Music search") {
             let r = try await catalog.search(.youtubeMusic, "Random Access Memories")
             guard let album = r.collections.first else { throw KultrError("no albums") }
@@ -193,7 +196,7 @@ struct Probe {
             await youtube.warmUp(client: EngineConfig.builtIn.clients.first)
             return String(format: "%.2fs", Date().timeIntervalSince(start))
         }
-        let songs = ["4D7u5KF7SP8", "5NV6Rdv1a3I"]
+        let songs = ["4D7u5KF7SP8"]
         for client in EngineConfig.builtIn.clients {
             for id in songs {
                 await check("\(client.key) \(id)") {

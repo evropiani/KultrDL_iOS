@@ -222,7 +222,8 @@ final class StreamHeads: @unchecked Sendable {
      * hold a stream back until then. Most streams aren't held back, so the
      * start is asked for at once; only when that's refused while the ads
      * would still be playing is it asked for again once they'd be over.
-     * Waiting first (as before) delayed every song by the length of its ads.
+     * Waiting first (as before) delayed every song that came with ads by up
+     * to 15 seconds.
      */
     func fetch(_ stream: MediaStream) async throws -> Int {
         if head(stream.url) != nil { return 206 }
