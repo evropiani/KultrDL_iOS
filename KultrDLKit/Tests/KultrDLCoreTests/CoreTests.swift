@@ -571,18 +571,27 @@ final class PlaybackLengthTests: XCTestCase {
 
 final class MP4HeaderTests: XCTestCase {
     private func be(_ v: UInt32) -> [UInt8] { withUnsafeBytes(of: v.bigEndian, Array.init) }
-    private func box(_ type: String, _ body: [UInt8]) -> [UInt8] { be(UInt32(body.count + 8)) + Array(type.utf8) + body }
+
+    private func bytes(_ parts: [[UInt8]]) -> [UInt8] { parts.flatMap { $0 } }
+
+    private func box(_ type: String, _ parts: [UInt8]...) -> [UInt8] {
+        let body: [UInt8] = parts.flatMap { $0 }
+        return bytes([be(UInt32(body.count + 8)), Array(type.utf8), body])
+    }
+
+    private func zeros(_ count: Int) -> [UInt8] { [UInt8](repeating: 0, count: count) }
 
     /** The start of a file shaped like YouTube's M4A streams. */
     private func file(length: UInt32, fragmented: Bool = true, samples: UInt32 = 0) -> [UInt8] {
-        let mdhd = box("mdhd", be(0) + be(0) + be(0) + be(44100) + be(length) + [0x55, 0xC4, 0, 0])
-        let stts = box("stts", be(0) + (samples > 0 ? be(1) + be(samples) + be(1024) : be(0)))
-        let stsz = box("stsz", be(0) + be(0) + be(samples) + [UInt8](repeating: 0, count: Int(samples) * 4))
-        let minf = box("minf", box("smhd", be(0) + be(0)) + box("stbl", stts + stsz))
-        let trak = box("trak", box("tkhd", [UInt8](repeating: 0, count: 84)) + box("mdia", mdhd + minf))
-        let mvex = fragmented ? box("mvex", box("trex", [UInt8](repeating: 0, count: 24))) : []
-        let moov = box("moov", box("mvhd", [UInt8](repeating: 0, count: 100)) + mvex + trak)
-        return box("ftyp", Array("dashiso6mp41".utf8)) + moov + box("sidx", [UInt8](repeating: 0, count: 24)) + box("moof", be(0))
+        let mdhd = box("mdhd", be(0), be(0), be(0), be(44100), be(length), [0x55, 0xC4, 0, 0])
+        let entries: [UInt8] = samples > 0 ? bytes([be(1), be(samples), be(1024)]) : be(0)
+        let stts = box("stts", be(0), entries)
+        let stsz = box("stsz", be(0), be(0), be(samples), zeros(Int(samples) * 4))
+        let minf = box("minf", box("smhd", be(0), be(0)), box("stbl", stts, stsz))
+        let trak = box("trak", box("tkhd", zeros(84)), box("mdia", mdhd, minf))
+        let mvex: [UInt8] = fragmented ? box("mvex", box("trex", zeros(24))) : []
+        let moov = box("moov", box("mvhd", zeros(100)), mvex, trak)
+        return bytes([box("ftyp", Array("dashiso6mp41".utf8)), moov, box("sidx", zeros(24)), box("moof", be(0))])
     }
 
     private func mdhdLength(_ bytes: [UInt8]) -> UInt32 {
@@ -607,7 +616,7 @@ final class MP4HeaderTests: XCTestCase {
         XCTAssertEqual(MP4Header.fixes(Data(file(length: 263 * 44100, samples: 3))), [])
         // The header cut off: nothing is guessed.
         XCTAssertEqual(MP4Header.fixes(Data(file(length: 263 * 44100).prefix(200))), [])
-        XCTAssertEqual(MP4Header.fixes(Data(Array("ID3".utf8) + [UInt8](repeating: 7, count: 64))), [])
+        XCTAssertEqual(MP4Header.fixes(Data(bytes([Array("ID3".utf8), [UInt8](repeating: 7, count: 64)]))), [])
     }
 
     func testMendsPiecesServedSeparately() {
