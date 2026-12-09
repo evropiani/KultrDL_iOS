@@ -13,36 +13,36 @@
   },
   "screenshots": [
     {
-      "imageURL": "https://raw.githubusercontent.com/evropiani/KultrDL_iOS/main/docs/screenshots/1-home.jpg",
+      "imageURL": "https://raw.githubusercontent.com/evropiani/KultrDL_iOS/main/docs/screenshots/home.jpg",
       "width": 1206,
       "height": 2622
     },
     {
-      "imageURL": "https://raw.githubusercontent.com/evropiani/KultrDL_iOS/main/docs/screenshots/2-search.jpg",
+      "imageURL": "https://raw.githubusercontent.com/evropiani/KultrDL_iOS/main/docs/screenshots/search.jpg",
       "width": 1206,
       "height": 2622
     },
     {
-      "imageURL": "https://raw.githubusercontent.com/evropiani/KultrDL_iOS/main/docs/screenshots/3-album.jpg",
+      "imageURL": "https://raw.githubusercontent.com/evropiani/KultrDL_iOS/main/docs/screenshots/album.jpg",
       "width": 1206,
       "height": 2622
     },
     {
-      "imageURL": "https://raw.githubusercontent.com/evropiani/KultrDL_iOS/main/docs/screenshots/4-player.jpg",
+      "imageURL": "https://raw.githubusercontent.com/evropiani/KultrDL_iOS/main/docs/screenshots/player.jpg",
       "width": 1206,
       "height": 2622
     },
     {
-      "imageURL": "https://raw.githubusercontent.com/evropiani/KultrDL_iOS/main/docs/screenshots/5-library.jpg",
+      "imageURL": "https://raw.githubusercontent.com/evropiani/KultrDL_iOS/main/docs/screenshots/library.jpg",
       "width": 1206,
       "height": 2622
     }
   ],
   "screenshotURLs": [
-    "https://raw.githubusercontent.com/evropiani/KultrDL_iOS/main/docs/screenshots/1-home.jpg",
-    "https://raw.githubusercontent.com/evropiani/KultrDL_iOS/main/docs/screenshots/2-search.jpg",
-    "https://raw.githubusercontent.com/evropiani/KultrDL_iOS/main/docs/screenshots/3-album.jpg",
-    "https://raw.githubusercontent.com/evropiani/KultrDL_iOS/main/docs/screenshots/4-player.jpg",
-    "https://raw.githubusercontent.com/evropiani/KultrDL_iOS/main/docs/screenshots/5-library.jpg"
+    "https://raw.githubusercontent.com/evropiani/KultrDL_iOS/main/docs/screenshots/home.jpg",
+    "https://raw.githubusercontent.com/evropiani/KultrDL_iOS/main/docs/screenshots/search.jpg",
+    "https://raw.githubusercontent.com/evropiani/KultrDL_iOS/main/docs/screenshots/album.jpg",
+    "https://raw.githubusercontent.com/evropiani/KultrDL_iOS/main/docs/screenshots/player.jpg",
+    "https://raw.githubusercontent.com/evropiani/KultrDL_iOS/main/docs/screenshots/library.jpg"
   ]
 }
