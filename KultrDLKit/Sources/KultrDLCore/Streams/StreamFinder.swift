@@ -14,6 +14,12 @@ public struct MediaStream: Sendable {
     /** Bits per second, when known. */
     public let bitrate: Int?
     public let contentLength: Int64?
+    /**
+     * How long the site says the audio plays, when it says. AVFoundation
+     * reads some of YouTube's files as twice as long as they are (see
+     * PlaybackLength), so the player goes by this.
+     */
+    public let durationMs: Int64?
     public let expiresAt: Date
     /** Don't ask for it before then (YouTube's pre-roll wait). */
     public let availableAt: Date?
@@ -24,7 +30,7 @@ public struct MediaStream: Sendable {
 
     public init(
         url: String, headers: [String: String] = [:], kind: Kind, container: String, codec: String? = nil,
-        bitrate: Int? = nil, contentLength: Int64? = nil, expiresAt: Date = Date().addingTimeInterval(1800),
+        bitrate: Int? = nil, contentLength: Int64? = nil, durationMs: Int64? = nil, expiresAt: Date = Date().addingTimeInterval(1800),
         availableAt: Date? = nil, client: String? = nil, isPreview: Bool = false
     ) {
         self.url = url
@@ -34,6 +40,7 @@ public struct MediaStream: Sendable {
         self.codec = codec
         self.bitrate = bitrate
         self.contentLength = contentLength
+        self.durationMs = durationMs
         self.expiresAt = expiresAt
         self.availableAt = availableAt
         self.client = client
@@ -132,6 +139,7 @@ public final class StreamFinder: @unchecked Sendable {
                 codec: f.isOpus ? "opus" : f.isAAC ? "aac" : nil,
                 bitrate: f.bitrate,
                 contentLength: f.contentLength,
+                durationMs: f.durationMs ?? streams.details?.durationMs,
                 expiresAt: streams.expiresAt,
                 availableAt: streams.availableAt,
                 client: streams.client.key

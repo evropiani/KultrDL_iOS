@@ -10,6 +10,8 @@ public struct YouTubeFormat: Sendable, Hashable {
     public let contentLength: Int64?
     public let sampleRate: Int?
     public let channels: Int?
+    /** How long YouTube says this file plays. */
+    public let durationMs: Int64?
     public let isDrc: Bool
     /** False for dubbed tracks that aren't the original or default language. */
     public let isMainTrack: Bool
@@ -301,6 +303,7 @@ public final class YouTubePlayer: @unchecked Sendable {
                 contentLength: f["contentLength"].int64,
                 sampleRate: f["audioSampleRate"].int,
                 channels: f["audioChannels"].int,
+                durationMs: f["approxDurationMs"].int64.flatMap { $0 > 0 ? $0 : nil },
                 isDrc: f["isDrc"].bool == true,
                 isMainTrack: main && !name.contains("descriptive")
             )

@@ -22,6 +22,8 @@ final class ChunkedStream: NSObject, AVAssetResourceLoaderDelegate, @unchecked S
     private var tasks: [ObjectIdentifier: Task<Void, Never>] = [:]
     private var totalLength: Int64?
     private var invalidated = false
+    /** Changes to an M4A's header before AVFoundation reads it (see MP4Header); nil until its start is here. */
+    private var fixes: [MP4Header.Patch]?
 
     private static let chunk: Int64 = 1 << 20
 
@@ -121,6 +123,24 @@ final class ChunkedStream: NSObject, AVAssetResourceLoaderDelegate, @unchecked S
 
     private func currentLength() -> Int64? { queue.sync { totalLength } }
 
+    /**
+     * [bytes], which start [offset] bytes into the file, as AVFoundation
+     * should see them: YouTube's M4A headers give a length that makes
+     * AVFoundation read the song as twice as long (see MP4Header).
+     */
+    private func mended(_ bytes: Data, at offset: Int64, head: StreamHeads.Head?) -> Data {
+        guard ["m4a", "mp4", "alac"].contains(stream.container.lowercased()) else { return bytes }
+        var found = queue.sync { fixes }
+        if found == nil, let start = head?.data ?? (offset == 0 ? bytes : nil) {
+            let fixes = MP4Header.fixes(start)
+            if !fixes.isEmpty { print("KultrDL: Mending the M4A header of the stream (\(fixes.count) length fields)") }
+            queue.sync { self.fixes = fixes }
+            found = fixes
+        }
+        guard let found, !found.isEmpty else { return bytes }
+        return MP4Header.apply(found, to: bytes, at: offset)
+    }
+
     private func serve(_ loading: AVAssetResourceLoadingRequest) async {
         do {
             // A song got ready ahead starts from the bytes already here.
@@ -141,7 +161,7 @@ final class ChunkedStream: NSObject, AVAssetResourceLoaderDelegate, @unchecked S
                 if let head, offset < Int64(head.data.count) {
                     let upTo = min(end, Int64(head.data.count))
                     if upTo > offset {
-                        data.respond(with: head.data.subdata(in: Int(offset)..<Int(upTo)))
+                        data.respond(with: mended(head.data.subdata(in: Int(offset)..<Int(upTo)), at: offset, head: head))
                         offset = upTo
                     }
                 }
@@ -153,7 +173,7 @@ final class ChunkedStream: NSObject, AVAssetResourceLoaderDelegate, @unchecked S
                     let bytes = try await fetch(from: offset, to: last)
                     if bytes.isEmpty { break }
                     try Task.checkCancellation()
-                    data.respond(with: bytes)
+                    data.respond(with: mended(bytes, at: offset, head: head))
                     offset += Int64(bytes.count)
                     size = Self.chunk
                 }

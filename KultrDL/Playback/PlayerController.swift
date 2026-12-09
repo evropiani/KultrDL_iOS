@@ -86,6 +86,10 @@ final class PlayerController {
     @ObservationIgnored private var original: [Track]?
     @ObservationIgnored private var loaded = false
     @ObservationIgnored private var pendingPositionMs: Int64 = 0
+    /** How long the stream now loaded plays, as its site said. */
+    @ObservationIgnored private var streamLengthMs: Int64?
+    /** Where the song now loaded really ends, when AVFoundation thinks it's longer (see PlaybackLength). */
+    @ObservationIgnored private var endMs: Int64?
     @ObservationIgnored private var refused = false
     @ObservationIgnored private var countedPlay = false
     @ObservationIgnored private var failuresInARow = 0
@@ -417,7 +421,8 @@ final class PlayerController {
     }
 
     func seekTo(_ ms: Int64) {
-        let target = max(0, ms)
+        var target = max(0, ms)
+        if let endMs { target = min(target, max(0, endMs - 250)) }
         if !loaded {
             pendingPositionMs = target
             return
@@ -447,6 +452,8 @@ final class PlayerController {
         loader?.invalidate()
         loader = nil
         loaded = false
+        streamLengthMs = nil
+        endMs = nil
     }
 
     private func load(autoplay: Bool, at positionMs: Int64 = 0) {
@@ -496,10 +503,13 @@ final class PlayerController {
 
     private func attach(_ resolved: StreamResolver.Resolved, autoplay: Bool, at positionMs: Int64) {
         let item: AVPlayerItem
+        streamLengthMs = nil
+        endMs = nil
         switch resolved {
         case .local(let url), .direct(let url):
             item = AVPlayerItem(url: url)
         case .remote(let stream):
+            streamLengthMs = stream.durationMs
             guard let url = URL(string: stream.url) else {
                 if let track = state.current { failed(track, KultrError("The stream's address is broken.")) }
                 return
@@ -523,7 +533,8 @@ final class PlayerController {
             let status = item.status
             let error = item.error
             let duration = item.duration.seconds
-            Task { @MainActor in self?.itemStatusChanged(status, error: error, duration: duration) }
+            let id = ObjectIdentifier(item)
+            Task { @MainActor in self?.itemStatusChanged(status, error: error, duration: duration, item: id) }
         }
         let center = NotificationCenter.default
         itemObservers.append(center.addObserver(forName: AVPlayerItem.didPlayToEndTimeNotification, object: item, queue: .main) { [weak self] _ in
@@ -544,11 +555,21 @@ final class PlayerController {
         }
     }
 
-    private func itemStatusChanged(_ status: AVPlayerItem.Status, error: Error?, duration: Double) {
+    private func itemStatusChanged(_ status: AVPlayerItem.Status, error: Error?, duration: Double, item: ObjectIdentifier) {
+        guard let current = player.currentItem, ObjectIdentifier(current) == item else { return }
         switch status {
         case .readyToPlay:
             if duration.isFinite, duration > 0 {
-                state.durationMs = Int64(duration * 1000)
+                let reported = Int64(duration * 1000)
+                if let real = PlaybackLength.corrected(reportedMs: reported, streamMs: streamLengthMs, catalogueMs: state.current?.durationMs) {
+                    // AVFoundation counts this file twice as long as it is, the rest silence: end it where it really ends.
+                    print("KultrDL: AVFoundation says \(reported) ms, the file plays \(real) ms; ending it there")
+                    endMs = real
+                    current.forwardPlaybackEndTime = CMTime(value: real, timescale: 1000)
+                    state.durationMs = real
+                } else {
+                    state.durationMs = reported
+                }
                 listen?.durationMs = state.durationMs
             }
             updateNowPlaying()

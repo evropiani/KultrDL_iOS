@@ -26,6 +26,10 @@ public enum Transcoder {
         progress: @escaping @Sendable (Double) -> Void
     ) async throws -> Output {
         let quality = preset.format.normalise(preset.quality)
+        if container == "m4a" || container == "mp4" {
+            // YouTube's M4A headers make AVFoundation read the song as twice as long.
+            MP4Header.fix(fileAt: source)
+        }
         func out(_ ext: String) -> URL {
             let url = directory.appendingPathComponent("audio.\(ext)")
             try? FileManager.default.removeItem(at: url)
