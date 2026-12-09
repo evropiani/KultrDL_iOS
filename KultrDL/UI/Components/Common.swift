@@ -9,7 +9,7 @@ struct PressableStyle: ButtonStyle {
     }
 }
 
-/** A translucent panel with an accent-tinted edge — Kultr's "glass". */
+/** A panel on the page: paper on cream by day, a lighter charcoal at night, with a fine edge. */
 struct GlassPanel<Content: View>: View {
     @Environment(\.kultr) private var theme
     var strong = false
@@ -28,7 +28,7 @@ struct GlassPanel<Content: View>: View {
     }
 }
 
-/** Rounded pill button, optionally filled with the accent. */
+/** A capsule button: orange for the one action that leads, sand with an orange label otherwise. */
 struct Pill: View {
     @Environment(\.kultr) private var theme
     let text: String
@@ -61,34 +61,22 @@ struct Pill: View {
             if let badge {
                 Text(badge)
                     .font(.system(size: 11, weight: .bold).monospacedDigit())
-                    .padding(.horizontal, 7)
+                    .padding(.horizontal, 8)
                     .padding(.vertical, 1)
                     .background(Capsule().fill(accent ? Color.white.opacity(0.22) : c.accentSoft))
             }
         }
-        if #available(iOS 26.0, *) {
-            if accent {
-                Button(action: tapped) { label.foregroundStyle(.white) }
-                    .buttonStyle(.glassProminent)
-                    .tint(c.accent)
-                    .disabled(!enabled)
-            } else {
-                Button(action: tapped) { label.foregroundStyle(c.ink.opacity(enabled ? 1 : 0.45)) }
-                    .buttonStyle(.glass)
-                    .disabled(!enabled)
-            }
-        } else {
-            Button(action: tapped) {
-                label
-                    .foregroundStyle((accent ? c.onAccent : c.ink).opacity(enabled ? 1 : 0.5))
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 10)
-                    .background(Capsule().fill(accent ? c.accent.opacity(enabled ? 1 : 0.5) : c.glass))
-                    .overlay(Capsule().strokeBorder(accent ? Color.clear : c.edge, lineWidth: 1))
-            }
-            .buttonStyle(PressScaleStyle())
-            .disabled(!enabled)
+        Button(action: tapped) {
+            label
+                .foregroundStyle(accent ? c.onAccent : c.accent)
+                .padding(.horizontal, 16)
+                .frame(height: 36)
+                .background(Capsule().fill(accent ? c.accent : c.sand))
+                .opacity(enabled ? 1 : 0.45)
+                .contentShape(Capsule())
         }
+        .buttonStyle(PressScaleStyle())
+        .disabled(!enabled)
     }
 
     private func tapped() {
@@ -97,7 +85,7 @@ struct Pill: View {
     }
 }
 
-/** A small chip used for years, genres, formats. */
+/** A small chip for years, genres, formats: sand, no border. */
 struct Tag: View {
     @Environment(\.kultr) private var theme
     let text: String
@@ -115,8 +103,7 @@ struct Tag: View {
             .lineLimit(1)
             .padding(.horizontal, 10)
             .padding(.vertical, 3)
-            .background(Capsule().fill(theme.colors.glass))
-            .overlay(Capsule().strokeBorder(theme.colors.edge, lineWidth: 1))
+            .background(Capsule().fill(theme.colors.sand))
         if let action {
             Button(action: action) { label }.buttonStyle(PressableStyle())
         } else {
@@ -128,41 +115,33 @@ struct Tag: View {
 struct SectionHeader<Action: View>: View {
     @Environment(\.kultr) private var theme
     let title: String
-    var icon: String?
     @ViewBuilder var action: Action
 
     var body: some View {
         HStack(spacing: 8) {
-            if let icon {
-                Image(systemName: icon)
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(theme.colors.accent)
-                    .frame(width: 18)
-            }
             Text(title)
-                .font(KFont.titleMedium)
+                .font(.title3.bold())
                 .foregroundStyle(theme.colors.ink)
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
             action
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, 8)
+        .padding(.top, 16)
+        .padding(.bottom, 8)
     }
 }
 
 extension SectionHeader where Action == EmptyView {
-    init(_ title: String, icon: String? = nil) {
+    init(_ title: String) {
         self.title = title
-        self.icon = icon
         self.action = EmptyView()
     }
 }
 
 extension SectionHeader {
-    init(_ title: String, icon: String? = nil, @ViewBuilder action: () -> Action) {
+    init(_ title: String, @ViewBuilder action: () -> Action) {
         self.title = title
-        self.icon = icon
         self.action = action()
     }
 }
@@ -176,9 +155,8 @@ struct Eyebrow: View {
     }
 
     var body: some View {
-        Text(text.uppercased())
+        Text(text)
             .font(KFont.eyebrow)
-            .tracking(1.4)
             .foregroundStyle(theme.colors.ink3)
             .lineLimit(1)
     }
@@ -300,35 +278,12 @@ struct Rule: View {
     }
 }
 
-/** A soft wash of the accent behind a header, fading into the background. */
-struct AccentWash: View {
-    @Environment(\.kultr) private var theme
-    var height: CGFloat = 320
-
-    var body: some View {
-        LinearGradient(colors: [theme.colors.accent.opacity(0.28), .clear], startPoint: .top, endPoint: .bottom)
-            .frame(height: height)
-            .frame(maxHeight: .infinity, alignment: .top)
-            .ignoresSafeArea()
-            .allowsHitTesting(false)
-    }
-}
-
-/** The colour field behind screens that have no artwork of their own. */
+/** The page colour, behind screens that have no artwork of their own. */
 struct PlainBackdrop: View {
     @Environment(\.kultr) private var theme
 
     var body: some View {
-        ZStack {
-            theme.colors.background
-            RadialGradient(
-                colors: [theme.colors.accent.opacity(theme.colors.dark ? 0.22 : 0.16), .clear],
-                center: .topLeading,
-                startRadius: 0,
-                endRadius: 560
-            )
-        }
-        .ignoresSafeArea()
+        theme.colors.background.ignoresSafeArea()
     }
 }
 
@@ -358,11 +313,8 @@ struct ArtworkBackdrop: View {
                 .transition(.opacity)
                 .id(url)
             }
-            LinearGradient(
-                colors: [theme.colors.background.opacity(0.3), theme.colors.accent.opacity(0.1), theme.colors.background.opacity(0.9)],
-                startPoint: .top,
-                endPoint: .bottom
-            )
+            // A flat scrim, so text stays readable over the cover.
+            theme.colors.background.opacity(0.55)
         }
         .ignoresSafeArea()
         .allowsHitTesting(false)

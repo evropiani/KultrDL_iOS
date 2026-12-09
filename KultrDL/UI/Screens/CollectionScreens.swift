@@ -14,7 +14,7 @@ private struct CollectionHeader: View {
         VStack(spacing: 0) {
             ArtworkFill(url: artworkUrl, radius: theme.radii.lg, label: title, pixels: 600)
                 .frame(width: 220, height: 220)
-                .shadow(color: .black.opacity(0.3), radius: 20, y: 10)
+                .shadow(color: .black.opacity(c.dark ? 0.3 : 0.15), radius: 20, y: 10)
             Eyebrow(eyebrow)
                 .padding(.top, 16)
             Text(title)
@@ -56,9 +56,14 @@ struct CollectionScreen: View {
                     EmptyState(icon: "icloud.slash", title: "Couldn't open this", message: error)
                 } else if let c = loaded {
                     let mix = Self.mix(c)
+                    // Play and Shuffle side by side, as on Kultr's album pages; the rest in a row under them.
+                    HStack(spacing: 12) {
+                        WideButton(title: "Play", icon: "play.fill", enabled: !c.tracks.isEmpty) { actions.play(c.tracks) }
+                        WideButton(title: "Shuffle", icon: "shuffle", enabled: !c.tracks.isEmpty) { actions.shuffle(c.tracks) }
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 6)
                     PillRow {
-                        Pill("Play", icon: "play.fill", accent: true, enabled: !c.tracks.isEmpty) { actions.play(c.tracks) }
-                        Pill("Shuffle", icon: "shuffle", enabled: !c.tracks.isEmpty) { actions.shuffle(c.tracks) }
                         if let mix {
                             Pill("Keep updated", icon: "arrow.triangle.2.circlepath") { actions.followMix(mix) }
                         }
@@ -85,7 +90,6 @@ struct CollectionScreen: View {
             }
             .padding(.bottom, 24)
         }
-        .background(alignment: .top) { AccentWash() }
         .navigationTitle(shown?.title ?? "")
         .navigationBarTitleDisplayMode(.inline)
         .kultrScreen()
@@ -171,9 +175,13 @@ struct PlaylistScreen: View {
                     title: title,
                     meta: [Format.count(tracks.count, "track"), totalDuration(tracks)].compactMap { $0 }.joined(separator: " · ")
                 )
+                HStack(spacing: 12) {
+                    WideButton(title: "Play", icon: "play.fill", enabled: !tracks.isEmpty) { actions.play(tracks) }
+                    WideButton(title: "Shuffle", icon: "shuffle", enabled: !tracks.isEmpty) { actions.shuffle(tracks) }
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 6)
                 PillRow {
-                    Pill("Play", icon: "play.fill", accent: true, enabled: !tracks.isEmpty) { actions.play(tracks) }
-                    Pill("Shuffle", icon: "shuffle", enabled: !tracks.isEmpty) { actions.shuffle(tracks) }
                     Pill("Download all", icon: "arrow.down.circle", enabled: !tracks.isEmpty) { actions.download(tracks) }
                     Pill("Rename", icon: "pencil") {
                         name = title
@@ -197,7 +205,6 @@ struct PlaylistScreen: View {
             }
             .padding(.bottom, 24)
         }
-        .background(alignment: .top) { AccentWash() }
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .kultrScreen()

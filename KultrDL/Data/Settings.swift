@@ -73,10 +73,16 @@ struct Destination: Codable, Hashable {
  */
 struct Settings: Codable, Equatable {
     var theme: ThemeMode = .system
-    var accentFromArtwork = true
-    var accent = "#7c8cff"
+    /** Kultr's look: one orange, and the artwork kept to itself. Either can be switched back on. */
+    var accentFromArtwork = false
+    var accent = "#ff7a3d"
     var reduceMotion = false
-    var backdropArtwork = true
+    var backdropArtwork = false
+    /**
+     * Which look the appearance settings were made for: 1 is the K apps'
+     * (1.4.0). Settings from before it are moved to it once.
+     */
+    var look = Settings.currentLook
     var searchSource: Source = .youtubeMusic
     var country = ""
     var spotifyClientId = ""
@@ -113,10 +119,12 @@ struct Settings: Codable, Equatable {
     var suggestionsOnWifiOnly = false
     var suggestionsWhileCharging = false
 
+    static let currentLook = 1
+
     init() {}
 
     enum CodingKeys: String, CodingKey {
-        case theme, accentFromArtwork, accent, reduceMotion, backdropArtwork, searchSource, country
+        case theme, accentFromArtwork, accent, reduceMotion, backdropArtwork, look, searchSource, country
         case spotifyClientId, spotifyClientSecret, download, askEachTime, destination, saveToMusic
         case wifiOnly, embedArtwork, streamQuality, karousel, youtubeClient, autoUpdateEngine, lastEngineCheck
         case suggestions, discoverLevel, excludedGenres, releaseAlerts, releaseWindowDays, usePhoneMusic, useDeezer
@@ -131,6 +139,15 @@ struct Settings: Codable, Equatable {
         accent = c.value(.accent, d.accent)
         reduceMotion = c.value(.reduceMotion, d.reduceMotion)
         backdropArtwork = c.value(.backdropArtwork, d.backdropArtwork)
+        look = c.value(.look, 0)
+        if look < 1 {
+            // Before 1.4.0 the app was tinted by the artwork, in blue when nothing
+            // played, with the artwork behind every page: start on the K apps' look.
+            accentFromArtwork = false
+            backdropArtwork = false
+            if accent.lowercased() == "#7c8cff" { accent = d.accent }
+            look = Settings.currentLook
+        }
         searchSource = c.value(.searchSource, d.searchSource)
         if !searchSource.searchable { searchSource = d.searchSource }
         country = c.value(.country, d.country)

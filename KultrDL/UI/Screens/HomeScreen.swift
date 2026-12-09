@@ -33,14 +33,14 @@ struct HomeScreen: View {
                         .padding(.top, 4)
                 }
                 if !history.isEmpty {
-                    SectionHeader("Jump back in", icon: "clock.arrow.circlepath")
+                    SectionHeader("Jump back in")
                         .padding(.top, 8)
                     Shelf(items: history) { track in
                         TrackCard(track: track) { actions.play(history, history.firstIndex { $0.id == track.id } ?? 0) }
                     }
                 }
                 if !favorites.isEmpty {
-                    SectionHeader("Favourites", icon: "heart.fill") {
+                    SectionHeader("Favourites") {
                         seeAll("Shuffle") { actions.shuffle(favorites) }
                     }
                     .padding(.top, 8)
@@ -49,7 +49,7 @@ struct HomeScreen: View {
                     }
                 }
                 if !playlists.isEmpty {
-                    SectionHeader("Your playlists", icon: "music.note.list") {
+                    SectionHeader("Your playlists") {
                         seeAll("See all") { actions.openLibrary(.playlists) }
                     }
                     .padding(.top, 8)
@@ -62,7 +62,7 @@ struct HomeScreen: View {
                     }
                 }
                 if !topSongs.isEmpty {
-                    SectionHeader("Top songs right now", icon: "chart.line.uptrend.xyaxis") {
+                    SectionHeader("Top songs right now") {
                         seeAll("Play all") { actions.play(topSongs) }
                     }
                     .padding(.top, 8)

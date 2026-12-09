@@ -1,7 +1,8 @@
 # KultrDL for iOS
 
-Search, play, save and download music on the iPhone, in the design of
-[Kultr for iOS](https://github.com/evropiani/Kultr_iOS). It is the iOS
+Search, play, save and download music on the iPhone, in the look of the
+other K apps like [Kultr for iOS](https://github.com/evropiani/Kultr_iOS):
+cream pages by day and warm charcoal at night, with one orange accent. It is the iOS
 counterpart of [KultrDL for Android](https://github.com/evropiani/KultrDL):
 the same sources, formats and servers, and backups that move between the two.
 
@@ -44,8 +45,9 @@ the same sources, formats and servers, and backups that move between the two.
 - **Kultr's look.** Liquid glass on iOS 26 — the system tab bar with its lens,
   the round search button growing into the field, the mini player as its
   accessory — and a floating glass bar that behaves the same on iOS 17 and 18.
-  The whole interface takes its colour from the artwork of what is playing.
-  Four app icons in the colours of the K apps: Cream, Ember, Night and the
+  Cream and warm black by day, warm charcoal at night, one orange accent and
+  sand buttons, as in the other K apps; colour from the artwork of what is
+  playing is a switch away. Four app icons in the colours of the K apps: Cream, Ember, Night and the
   blue Classic (Settings › Appearance).
 - **Suggestions, made on the phone.** “For you” on Home shows new releases
   from the artists you play, mixes made for you (Daily Mixes, Release Radar,

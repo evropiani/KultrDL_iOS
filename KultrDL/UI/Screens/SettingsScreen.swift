@@ -2,7 +2,7 @@ import KultrDLCore
 import SwiftUI
 import UniformTypeIdentifiers
 
-private let ACCENTS = ["#7c8cff", "#ff6b9a", "#ff9f43", "#ffd166", "#45d67a", "#2ec4b6", "#4cc9f0", "#b388ff", "#f5f5f7"]
+private let ACCENTS = ["#ff7a3d", "#ffa733", "#f2613f", "#ff6b9a", "#ffd166", "#45d67a", "#2ec4b6", "#4cc9f0", "#7c8cff"]
 private let SOURCE_CODE = "https://github.com/evropiani/KultrDL_iOS"
 
 @MainActor
@@ -51,50 +51,49 @@ struct SettingsScreen: View {
                 .padding(.vertical, 4)
             }
             Section {
-                link("Downloads", "arrow.down.circle.fill", .green) { DownloadSettings() }
-                link("Servers", "server.rack", .indigo) { ServersScreen() }
+                link("Downloads", "arrow.down.circle.fill") { DownloadSettings() }
+                link("Servers", "server.rack") { ServersScreen() }
             }
             Section {
-                link("Recommendations", "sparkles", .orange) { RecommendationSettings() }
-                link("Search and sources", "magnifyingglass", .blue) { SourceSettings() }
-                link("Playback", "play.fill", .red) { PlaybackSettings() }
-                link("Appearance", "paintpalette.fill", .pink) { AppearanceSettings() }
+                link("Recommendations", "sparkles") { RecommendationSettings() }
+                link("Search and sources", "magnifyingglass") { SourceSettings() }
+                link("Playback", "play.fill") { PlaybackSettings() }
+                link("Appearance", "paintpalette.fill") { AppearanceSettings() }
             }
             Section {
-                link("Engine", "cpu", .purple) { EngineSettings() }
-                link("Backup and reset", "externaldrive.fill", .gray) { BackupSettings() }
+                link("Engine", "cpu") { EngineSettings() }
+                link("Backup and reset", "externaldrive.fill") { BackupSettings() }
             }
             Section {
-                link("Open links from other apps", "square.and.arrow.down.on.square", .orange) { ShareHelp() }
-                link("About", "info.circle.fill", .gray) { AboutSection() }
+                link("Open links from other apps", "square.and.arrow.down.on.square") { ShareHelp() }
+                link("About", "info.circle.fill") { AboutSection() }
             }
         }
         .navigationTitle("Settings")
         .settingsPage()
     }
 
-    private func link<Destination: View>(_ title: String, _ icon: String, _ color: Color, @ViewBuilder destination: @escaping () -> Destination) -> some View {
+    private func link<Destination: View>(_ title: String, _ icon: String, @ViewBuilder destination: @escaping () -> Destination) -> some View {
         NavigationLink(destination: destination) {
-            SettingsIcon(title: title, icon: icon, color: color)
+            SettingsIcon(title: title, icon: icon)
         }
     }
 }
 
-/** A row label in the style of the Settings app: a white symbol on a coloured tile. */
+/** A settings row, as in the other K apps: an orange symbol and its title. */
 private struct SettingsIcon: View {
+    @Environment(\.kultr) private var theme
     let title: String
     let icon: String
-    let color: Color
 
     var body: some View {
         Label {
             Text(title)
         } icon: {
             Image(systemName: icon)
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(.white)
+                .font(.system(size: 17, weight: .medium))
+                .foregroundStyle(theme.colors.accent)
                 .frame(width: 29, height: 29)
-                .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(color.gradient))
         }
     }
 }

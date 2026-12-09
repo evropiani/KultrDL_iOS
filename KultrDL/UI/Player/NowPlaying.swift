@@ -87,7 +87,14 @@ struct NowPlayingScreen: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background { ArtworkBackdrop(artworkUrl: state.current?.artworkUrl) }
+        .background {
+            // The page colour, as in Kultr; the blurred cover only with "Artwork behind pages" on.
+            if theme.settings.backdropArtwork {
+                ArtworkBackdrop(artworkUrl: state.current?.artworkUrl)
+            } else {
+                theme.colors.background.ignoresSafeArea()
+            }
+        }
         .mask {
             RoundedRectangle(cornerRadius: pull > 0 ? 44 : 0, style: .continuous).ignoresSafeArea()
         }

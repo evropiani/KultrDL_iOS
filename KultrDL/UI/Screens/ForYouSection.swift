@@ -16,7 +16,7 @@ struct ForYouSection: View {
         let feed = recommender.feed
         let c = theme.colors
         VStack(alignment: .leading, spacing: 0) {
-            SectionHeader("For you", icon: "sparkles") {
+            SectionHeader("For you") {
                 if status.isWorking {
                     ProgressView().tint(c.accent).controlSize(.small).frame(minHeight: 44)
                 } else {
@@ -65,23 +65,23 @@ private struct Shelves: View {
     var body: some View {
         let actions = AppGraph.shared.actions
         if !feed.releases.isEmpty {
-            SectionHeader("New releases", icon: "bell.badge")
+            SectionHeader("New releases")
             Shelf(items: feed.releases) { PickCard(pick: $0, showDate: true) }
         }
         if !feed.mixes.isEmpty {
-            SectionHeader("Made for you", icon: "music.note.list")
+            SectionHeader("Made for you")
             Shelf(items: feed.mixes, cardWidth: 160) { MixCard(mix: $0) }
         }
         if !feed.albums.isEmpty {
-            SectionHeader("Albums for you", icon: "square.stack")
+            SectionHeader("Albums for you")
             Shelf(items: feed.albums) { PickCard(pick: $0) }
         }
         if !feed.missing.isEmpty {
-            SectionHeader("Missing from your collection", icon: "rectangle.stack.badge.plus")
+            SectionHeader("Missing from your collection")
             Shelf(items: feed.missing) { PickCard(pick: $0) }
         }
         if !feed.rediscover.isEmpty {
-            SectionHeader("Rediscover", icon: "clock.arrow.circlepath") {
+            SectionHeader("Rediscover") {
                 Button { actions.play(feed.rediscover) } label: {
                     Text("Play all")
                         .font(KFont.labelLarge)

@@ -125,7 +125,7 @@ private struct RecentSearches: View {
                 message: "Type a song, artist or album, or paste a link from Spotify, Apple Music, Tidal, Qobuz, Deezer, Amazon Music, YouTube, SoundCloud or Bandcamp."
             )
         } else {
-            SectionHeader("Recent searches", icon: "clock.arrow.circlepath") {
+            SectionHeader("Recent searches") {
                 Button { graph.library.clearSearches() } label: {
                     Text("Clear").font(KFont.labelLarge).foregroundStyle(c.accent).frame(minHeight: 44)
                 }

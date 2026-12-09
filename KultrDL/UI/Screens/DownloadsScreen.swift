@@ -51,20 +51,20 @@ struct DownloadsScreen: View {
                 }
 
                 if !active.isEmpty {
-                    SectionHeader("In progress", icon: "arrow.down.circle")
+                    SectionHeader("In progress")
                     ForEach(active) { job in JobRow(job: job).id("active:\(job.trackId)") }
                 }
                 if !failed.isEmpty {
-                    SectionHeader("Failed", icon: "exclamationmark.circle")
+                    SectionHeader("Failed")
                     ForEach(failed) { job in JobRow(job: job).id("failed:\(job.trackId)") }
                 }
                 if !sent.isEmpty {
-                    SectionHeader("Sent to servers", icon: "checkmark.icloud")
+                    SectionHeader("Sent to servers")
                     ForEach(sent) { job in SentRow(job: job).id("sent:\(job.trackId)") }
                 }
                 if !done.isEmpty {
                     let tracks = done.map { $0.track }
-                    SectionHeader("On this phone", icon: "iphone") {
+                    SectionHeader("On this phone") {
                         HStack(spacing: 12) {
                             if !servers.isEmpty {
                                 textAction("Send all…") { graph.actions.sendToServer(tracks) }
