@@ -69,7 +69,12 @@ func run() async {
         let url = URL(string: base + name)!
         let local = FileManager.default.temporaryDirectory.appendingPathComponent((kind.isEmpty ? "" : kind + "-") + name)
         guard let raw = try? Data(contentsOf: url) else { print(name, "download failed"); continue }
-        let data = kind.isEmpty ? raw : variant(raw, kind)
+        var data = kind.isEmpty ? raw : variant(raw, kind)
+        if kind.contains("mend") {
+            let fixes = MP4Header.fixes(data.prefix(4096))
+            print("  mending \(fixes.count) field(s)")
+            data = MP4Header.apply(fixes, to: data, at: 0)
+        }
         try? data.write(to: local)
         print("== \(spec)")
         let fileAsset = AVURLAsset(url: local)

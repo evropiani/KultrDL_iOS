@@ -545,3 +545,82 @@ final class EngineFileTests: XCTestCase {
         XCTAssertEqual(Set(config.clients.map { $0.key }).count, config.clients.count)
     }
 }
+
+final class PlaybackLengthTests: XCTestCase {
+    func testTrustsTheFileWhenItAgreesWithTheSite() {
+        XCTAssertNil(PlaybackLength.corrected(reportedMs: 263_000, streamMs: 263_127, catalogueMs: 263_000))
+        XCTAssertNil(PlaybackLength.corrected(reportedMs: 264_500, streamMs: 263_127, catalogueMs: nil))
+        XCTAssertNil(PlaybackLength.corrected(reportedMs: 0, streamMs: 263_127, catalogueMs: nil))
+    }
+
+    func testTheSitesLengthWinsWhenAVFoundationDoublesIt() {
+        // A 4:23 song shown as 8:46, the second half silence.
+        XCTAssertEqual(PlaybackLength.corrected(reportedMs: 526_254, streamMs: 263_127, catalogueMs: 263_000), 263_127)
+        XCTAssertEqual(PlaybackLength.corrected(reportedMs: 300_000, streamMs: 150_000, catalogueMs: nil), 150_000)
+    }
+
+    func testTheCatalogueOnlyCountsForAboutTwiceAsLong() {
+        // A saved file with no stream length: only a doubling is corrected,
+        // since the matched recording can be a little longer than the catalogue says.
+        XCTAssertEqual(PlaybackLength.corrected(reportedMs: 526_000, streamMs: nil, catalogueMs: 263_000), 263_000)
+        XCTAssertNil(PlaybackLength.corrected(reportedMs: 290_000, streamMs: nil, catalogueMs: 263_000))
+        XCTAssertNil(PlaybackLength.corrected(reportedMs: 40_000, streamMs: nil, catalogueMs: 20_000))
+        XCTAssertNil(PlaybackLength.corrected(reportedMs: 263_000, streamMs: nil, catalogueMs: nil))
+    }
+}
+
+final class MP4HeaderTests: XCTestCase {
+    private func be(_ v: UInt32) -> [UInt8] { withUnsafeBytes(of: v.bigEndian, Array.init) }
+    private func box(_ type: String, _ body: [UInt8]) -> [UInt8] { be(UInt32(body.count + 8)) + Array(type.utf8) + body }
+
+    /** The start of a file shaped like YouTube's M4A streams. */
+    private func file(length: UInt32, fragmented: Bool = true, samples: UInt32 = 0) -> [UInt8] {
+        let mdhd = box("mdhd", be(0) + be(0) + be(0) + be(44100) + be(length) + [0x55, 0xC4, 0, 0])
+        let stts = box("stts", be(0) + (samples > 0 ? be(1) + be(samples) + be(1024) : be(0)))
+        let stsz = box("stsz", be(0) + be(0) + be(samples) + [UInt8](repeating: 0, count: Int(samples) * 4))
+        let minf = box("minf", box("smhd", be(0) + be(0)) + box("stbl", stts + stsz))
+        let trak = box("trak", box("tkhd", [UInt8](repeating: 0, count: 84)) + box("mdia", mdhd + minf))
+        let mvex = fragmented ? box("mvex", box("trex", [UInt8](repeating: 0, count: 24))) : []
+        let moov = box("moov", box("mvhd", [UInt8](repeating: 0, count: 100)) + mvex + trak)
+        return box("ftyp", Array("dashiso6mp41".utf8)) + moov + box("sidx", [UInt8](repeating: 0, count: 24)) + box("moof", be(0))
+    }
+
+    private func mdhdLength(_ bytes: [UInt8]) -> UInt32 {
+        let at = Data(bytes).range(of: Data("mdhd".utf8))!.lowerBound + 4 + 16
+        return bytes[at..<(at + 4)].reduce(0) { $0 << 8 | UInt32($1) }
+    }
+
+    func testZeroesTheLengthOfAFragmentedHeaderWithoutSamples() {
+        let bytes = file(length: 263 * 44100)
+        let fixes = MP4Header.fixes(Data(bytes))
+        XCTAssertEqual(fixes.count, 1)
+        XCTAssertEqual(fixes.first?.bytes, [0, 0, 0, 0])
+        let mended = [UInt8](MP4Header.apply(fixes, to: Data(bytes), at: 0))
+        XCTAssertEqual(mdhdLength(bytes), 263 * 44100)
+        XCTAssertEqual(mdhdLength(mended), 0)
+        XCTAssertEqual(mended.count, bytes.count)
+    }
+
+    func testLeavesOtherFilesAlone() {
+        XCTAssertEqual(MP4Header.fixes(Data(file(length: 0))), [])
+        XCTAssertEqual(MP4Header.fixes(Data(file(length: 263 * 44100, fragmented: false))), [])
+        XCTAssertEqual(MP4Header.fixes(Data(file(length: 263 * 44100, samples: 3))), [])
+        // The header cut off: nothing is guessed.
+        XCTAssertEqual(MP4Header.fixes(Data(file(length: 263 * 44100).prefix(200))), [])
+        XCTAssertEqual(MP4Header.fixes(Data(Array("ID3".utf8) + [UInt8](repeating: 7, count: 64))), [])
+    }
+
+    func testMendsPiecesServedSeparately() {
+        let bytes = file(length: 263 * 44100)
+        let fixes = MP4Header.fixes(Data(bytes))
+        let whole = MP4Header.apply(fixes, to: Data(bytes), at: 0)
+        // Split inside the length field: each piece gets its part.
+        let split = fixes[0].offset + 2
+        let first = MP4Header.apply(fixes, to: Data(bytes[0..<split]), at: 0)
+        let second = MP4Header.apply(fixes, to: Data(bytes[split...]), at: Int64(split))
+        XCTAssertEqual(first + second, whole)
+        // A slice that doesn't start at index 0, as a dropped prefix is.
+        let tail = Data(bytes).dropFirst(10)
+        XCTAssertEqual(MP4Header.apply(fixes, to: tail, at: 10), whole.dropFirst(10))
+    }
+}
