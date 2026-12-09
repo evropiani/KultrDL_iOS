@@ -92,8 +92,8 @@ if __name__ == "__main__":
         im.resize((PREVIEW, PREVIEW), Image.LANCZOS).save(os.path.join(pfolder, f"{preview}.png"), optimize=True)
     classic = Image.open(os.path.join(assets, "AppIcon-Classic.appiconset", "AppIcon-Classic.png")).convert("RGB")
     classic.resize((PREVIEW, PREVIEW), Image.LANCZOS).save(os.path.join(assets, "IconPreviewClassic.imageset", "IconPreviewClassic.png"), optimize=True)
-    # The logo: the Cream icon, for the app's own screens and the AltStore source.
+    # The logo: the Cream icon, for the app's own screens and the AltStore source (docs/icon.png).
     logo = render(g, *PALETTES["AppIcon"], offset=off)
     logo.save(os.path.join(assets, "KultrDLLogo.imageset", "KultrDLLogo.png"), optimize=True)
-    logo.save(os.path.join(root, ".github", "kultrdl-logo.png"), optimize=True)
+    logo.save(os.path.join(root, "docs", "icon.png"), optimize=True)
     print("icons written")

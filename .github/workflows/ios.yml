@@ -5,12 +5,17 @@ on:
     branches: ["**", "!ci-screenshots"]
     tags-ignore: ["**"]
   workflow_dispatch:
+    inputs:
+      screenshots:
+        description: "Only take simulator screenshots (to the ci-screenshots branch), no release"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
 
 concurrency:
-  group: ios-${{ github.ref }}
+  group: ios-${{ github.ref }}${{ inputs.screenshots && '-screenshots' || '' }}
   cancel-in-progress: true
 
 jobs:
@@ -67,7 +72,7 @@ jobs:
           tail -n 60 servers.log 2>/dev/null || true
 
       - name: Build for the simulator (debug)
-        if: github.ref != 'refs/heads/main' && hashFiles('KultrDL.xcodeproj/project.pbxproj') != ''
+        if: (github.ref != 'refs/heads/main' || inputs.screenshots) && hashFiles('KultrDL.xcodeproj/project.pbxproj') != ''
         run: |
           set -o pipefail
           # Signed to run locally, so the Keychain works in the simulator (the
@@ -93,7 +98,7 @@ jobs:
           grep -q "BUILD SUCCEEDED" build.log
 
       - name: Screenshots in the simulator
-        if: github.ref != 'refs/heads/main' && hashFiles('KultrDL.xcodeproj/project.pbxproj') != ''
+        if: (github.ref != 'refs/heads/main' || inputs.screenshots) && hashFiles('KultrDL.xcodeproj/project.pbxproj') != ''
         continue-on-error: true
         timeout-minutes: 30
         run: |
@@ -143,7 +148,7 @@ jobs:
           LOOK=light shoot 26 "light-" home found player
 
       - name: Publish screenshots
-        if: always() && github.ref != 'refs/heads/main' && hashFiles('KultrDL.xcodeproj/project.pbxproj') != ''
+        if: always() && (github.ref != 'refs/heads/main' || inputs.screenshots) && hashFiles('KultrDL.xcodeproj/project.pbxproj') != ''
         continue-on-error: true
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -158,7 +163,7 @@ jobs:
           git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" ci-screenshots
 
       - name: Build unsigned IPA (release)
-        if: github.ref == 'refs/heads/main' && hashFiles('KultrDL.xcodeproj/project.pbxproj') != ''
+        if: github.ref == 'refs/heads/main' && !inputs.screenshots && hashFiles('KultrDL.xcodeproj/project.pbxproj') != ''
         run: |
           set -o pipefail
           xcodebuild build \
