@@ -22,6 +22,10 @@ struct RootView: View {
         let theme = KultrTheme(colors: .make(dark: dark, accent: accent), settings: settings)
         let artwork = AppGraph.shared.player.state.current?.artworkUrl
         MainUI()
+            .announcements(app: "KultrDL", style: AnnouncementStyle(
+                card: theme.colors.elevated, ink: theme.colors.ink, ink2: theme.colors.ink2,
+                accent: theme.colors.accent, onAccent: theme.colors.onAccent, radius: theme.radii.lg
+            ))
             .environment(\.kultr, theme)
             .preferredColorScheme(settings.theme == .system ? nil : (dark ? .dark : .light))
             .tint(theme.colors.accent)
