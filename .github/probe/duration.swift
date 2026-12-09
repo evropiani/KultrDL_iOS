@@ -35,13 +35,45 @@ func itemDuration(_ asset: AVURLAsset) -> String {
     return item.status == .readyToPlay ? String(format: "%.2f", item.duration.seconds) : "status \(item.status.rawValue) \(item.error.map { "\($0)" } ?? "")"
 }
 
+func be32(_ d: Data, _ o: Int) -> Int { d[o..<o+4].reduce(0) { $0 << 8 | Int($1) } }
+func put32(_ d: inout Data, _ o: Int, _ v: Int) { for i in 0..<4 { d[o + i] = UInt8((v >> (8 * (3 - i))) & 0xff) } }
+func find(_ d: Data, _ type: String) -> Int? { d.range(of: type.data(using: .ascii)!).map { $0.lowerBound - 4 } }
+
+/** Variants of a YouTube DASH file, to see which one AVFoundation reads as twice as long. */
+func variant(_ src: Data, _ kind: String) -> Data {
+    var d = src
+    guard let mvhd = find(d, "mvhd"), let tkhd = find(d, "tkhd"), let mdhd = find(d, "mdhd"), let sidx = find(d, "sidx") else { return d }
+    let timescale = be32(d, sidx + 16)
+    var total = 0
+    let refs = be32(d, sidx + 28) & 0xffff
+    for i in 0..<refs { total += be32(d, sidx + 32 + 12 * i + 4) }
+    let mvTs = be32(d, mvhd + 20)
+    if kind.contains("durations") {
+        put32(&d, mvhd + 24, total * mvTs / timescale)
+        put32(&d, tkhd + 28, total * mvTs / timescale)
+        put32(&d, mdhd + 24, total)
+    }
+    if kind.contains("mehd"), let mvex = find(d, "mvex"), let moov = find(d, "moov") {
+        var mehd = Data([0, 0, 0, 16]) + "mehd".data(using: .ascii)! + Data([0, 0, 0, 0, 0, 0, 0, 0])
+        put32(&mehd, 12, total * mvTs / timescale)
+        d.insert(contentsOf: mehd, at: mvex + 8)
+        put32(&d, mvex, be32(d, mvex) + 16)
+        put32(&d, moov, be32(d, moov) + 16)
+    }
+    return d
+}
+
 func run() async {
-    for name in names {
+    for spec in names {
+        let parts = spec.split(separator: "+").map(String.init)
+        let name = parts[0]
+        let kind = parts.dropFirst().joined(separator: "+")
         let url = URL(string: base + name)!
-        let local = FileManager.default.temporaryDirectory.appendingPathComponent(name)
-        guard let data = try? Data(contentsOf: url) else { print(name, "download failed"); continue }
+        let local = FileManager.default.temporaryDirectory.appendingPathComponent((kind.isEmpty ? "" : kind + "-") + name)
+        guard let raw = try? Data(contentsOf: url) else { print(name, "download failed"); continue }
+        let data = kind.isEmpty ? raw : variant(raw, kind)
         try? data.write(to: local)
-        print("== \(name) (\(data.count) bytes)")
+        print("== \(spec)")
         let fileAsset = AVURLAsset(url: local)
         let d1 = (try? await fileAsset.load(.duration).seconds) ?? -1
         print("  local asset duration: \(String(format: "%.2f", d1))")
@@ -65,8 +97,8 @@ func run() async {
             }
         }
         print("  local item duration: \(itemDuration(fileAsset))")
-        print("  https item duration: \(itemDuration(AVURLAsset(url: url)))")
-        for type in ["com.apple.m4a-audio", "public.mpeg-4"] {
+        if kind.isEmpty { print("  https item duration: \(itemDuration(AVURLAsset(url: url)))") }
+        for type in ["com.apple.m4a-audio"] {
             var c = URLComponents(url: url, resolvingAgainstBaseURL: false)!
             c.scheme = "probe-stream"
             let asset = AVURLAsset(url: c.url!)
@@ -75,7 +107,7 @@ func run() async {
             print("  resource-loader item duration (\(type)): \(itemDuration(asset))")
             _ = loader
         }
-        let out = FileManager.default.temporaryDirectory.appendingPathComponent("out-" + name.replacingOccurrences(of: ".mp4", with: ".m4a"))
+        let out = FileManager.default.temporaryDirectory.appendingPathComponent("out-" + local.lastPathComponent.replacingOccurrences(of: ".mp4", with: ".m4a"))
         try? FileManager.default.removeItem(at: out)
         if let s = AVAssetExportSession(asset: fileAsset, presetName: AVAssetExportPresetPassthrough) {
             s.outputURL = out

@@ -12,4 +12,4 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Durations
-        run: swift .github/probe/duration.swift car-20120827-8b.mp4 car-20120827-8c.mp4 car-20120827-8d.mp4 oops-20120802-8c.mp4
+        run: swift .github/probe/duration.swift car-20120827-8c.mp4+durations car-20120827-8c.mp4+mehd car-20120827-8c.mp4+durations+mehd car-20120827-8b.mp4+durations
