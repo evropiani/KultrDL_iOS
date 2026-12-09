@@ -48,11 +48,9 @@ func variant(_ src: Data, _ kind: String) -> Data {
     let refs = be32(d, sidx + 28) & 0xffff
     for i in 0..<refs { total += be32(d, sidx + 32 + 12 * i + 4) }
     let mvTs = be32(d, mvhd + 20)
-    if kind.contains("durations") {
-        put32(&d, mvhd + 24, total * mvTs / timescale)
-        put32(&d, tkhd + 28, total * mvTs / timescale)
-        put32(&d, mdhd + 24, total)
-    }
+    if kind.contains("durations") || kind.contains("mvhd") { put32(&d, mvhd + 24, total * mvTs / timescale) }
+    if kind.contains("durations") || kind.contains("tkhd") { put32(&d, tkhd + 28, total * mvTs / timescale) }
+    if kind.contains("durations") || kind.contains("mdhd") { put32(&d, mdhd + 24, total) }
     if kind.contains("mehd"), let mvex = find(d, "mvex"), let moov = find(d, "moov") {
         var mehd = Data([0, 0, 0, 16]) + "mehd".data(using: .ascii)! + Data([0, 0, 0, 0, 0, 0, 0, 0])
         put32(&mehd, 12, total * mvTs / timescale)
@@ -88,12 +86,14 @@ func run() async {
                 reader.startReading()
                 var last = CMTime.zero
                 var n = 0
+                var first: CMTime?
                 while let b = out.copyNextSampleBuffer() {
+                    if first == nil, CMSampleBufferGetNumSamples(b) > 0 { first = CMSampleBufferGetPresentationTimeStamp(b) }
                     let end = CMTimeAdd(CMSampleBufferGetPresentationTimeStamp(b), CMSampleBufferGetDuration(b))
                     if end.isValid { last = end }
                     n += CMSampleBufferGetNumSamples(b)
                 }
-                print("  samples: \(n), end \(String(format: "%.2f", last.seconds))")
+                print("  samples: \(n), first \(String(format: "%.2f", first?.seconds ?? -1)), end \(String(format: "%.2f", last.seconds))")
             }
         }
         print("  local item duration: \(itemDuration(fileAsset))")
