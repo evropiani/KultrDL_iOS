@@ -44,6 +44,13 @@ struct MainUI: View {
             }
         }
         .animation(theme.ease, value: graph.messages.current)
+        .onAppear {
+            if WhatsNew.isDue() { ui.whatsNew = true }
+        }
+        .sheet(isPresented: Binding(get: { ui.whatsNew }, set: { ui.whatsNew = $0 }), onDismiss: { WhatsNew.markSeen() }) {
+            WhatsNewScreen { ui.whatsNew = false }
+                .environment(\.kultr, theme)
+        }
         .sheet(isPresented: Binding(get: { ui.addToPlaylist != nil }, set: { if !$0 { ui.addToPlaylist = nil } })) {
             AddToPlaylistSheet(tracks: ui.addToPlaylist ?? []) { ui.addToPlaylist = nil }
                 .environment(\.kultr, theme)

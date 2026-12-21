@@ -34,6 +34,10 @@ jobs:
           xcodebuild -version
           swift --version
 
+      # Past release notes for the What's new page, so a new one is always in.
+      - name: Release log
+        run: python3 .github/scripts/release-log.py
+
       - name: Package tests
         id: tests
         continue-on-error: true
@@ -143,9 +147,9 @@ jobs:
             xcrun simctl spawn "$UDID" log show --last 20m --style compact --predicate 'process == "KultrDL"' > "shots/${prefix}log.txt" 2>&1 || true
             xcrun simctl shutdown "$UDID" || true
           }
-          shoot 26 "" home search found album player mini library downloads settings appearance servers foryou mix recommendations navidrome navidrome-listener karousel
+          shoot 26 "" home search found album player mini library downloads settings appearance servers whatsnew foryou mix recommendations navidrome navidrome-listener karousel
           shoot 18 "ios18-" home found mini
-          LOOK=light shoot 26 "light-" home found player
+          LOOK=light shoot 26 "light-" home found player whatsnew
 
       - name: Publish screenshots
         if: always() && (github.ref != 'refs/heads/main' || inputs.screenshots) && hashFiles('KultrDL.xcodeproj/project.pbxproj') != ''

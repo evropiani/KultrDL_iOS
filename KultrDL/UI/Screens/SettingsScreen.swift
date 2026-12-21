@@ -628,6 +628,9 @@ private struct AboutSection: View {
                     .font(.callout)
             }
             Section {
+                Button("What's new") { AppGraph.shared.ui.whatsNew = true }
+            }
+            Section {
                 Link("Source code", destination: URL(string: SOURCE_CODE)!)
                 Link("Latest release", destination: URL(string: SOURCE_CODE + "/releases/latest")!)
                 Link("KultrDL for Android", destination: URL(string: "https://github.com/evropiani/KultrDL")!)

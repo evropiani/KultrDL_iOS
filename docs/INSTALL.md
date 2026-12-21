@@ -400,7 +400,7 @@ install, update or refresh apps.
   SideStore open **Sources**, tap **+**, and paste
 
   ```
-  https://gist.githubusercontent.com/evropiani/6e3a3c18525a228d03924674430c4d48/raw/evropiani.json
+  https://evropiani.com/apps.json
   ```
 
   KultrDL then shows up under **Browse**, and SideStore offers each new version

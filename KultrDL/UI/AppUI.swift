@@ -76,6 +76,8 @@ final class AppUI {
     var sendTo: [Track]?
     /** "Block artist…" for this track: who to block among its credits. */
     var blockArtist: Track?
+    /** What's new: open on the first start after an update, or from Settings → About. */
+    var whatsNew = false
     /** Albums and playlists opened from search, by id, for their pages. */
     @ObservationIgnored var collections: [String: TrackCollection] = [:]
 

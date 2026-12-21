@@ -110,7 +110,7 @@ and install it with [Sideloadly](https://sideloadly.io) (Windows, macOS),
 [Impactor](https://github.com/khcrysalis/PlumeImpactor) (Linux), or on the
 iPhone alone with SideStore.
 
-**AltStore / SideStore source:** `https://gist.githubusercontent.com/evropiani/6e3a3c18525a228d03924674430c4d48/raw/evropiani.json`
+**AltStore / SideStore source:** `https://evropiani.com/apps.json`
 Add it under **Sources**, next to Kultr, and new versions arrive as updates.
 
 **Opening links from other apps:** iOS apps installed this way can't add
@@ -146,7 +146,8 @@ Bump `MARKETING_VERSION` in `KultrDL.xcodeproj/project.pbxproj`, add notes as
 `.github/release-notes/v<version>.md`, and push to `main`. The **iOS**
 workflow runs the package tests, builds the IPA and publishes it as the
 GitHub release `v<version>` (replacing its IPA when the release exists). It
-then adds the release to the AltStore / SideStore source in the gist
+then adds the release to the AltStore / SideStore source, kept in a gist that
+evropiani.com/apps.json copies
 ([evropiani.json](https://gist.github.com/evropiani/6e3a3c18525a228d03924674430c4d48),
 by Kultr_iOS's `.github/scripts/build-source.py`, with the store page from
 `.github/source/kultrdl.json`), using the `GIST_TOKEN` secret.

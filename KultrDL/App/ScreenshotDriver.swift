@@ -159,6 +159,9 @@ enum ScreenshotDriver {
             return note
         case "settings":
             actions.selectTab(.settings)
+        case "whatsnew":
+            actions.selectTab(.home)
+            graph.ui.whatsNew = true
         case "servers":
             actions.selectTab(.settings)
             graph.ui.setPath([.servers], for: .settings)
