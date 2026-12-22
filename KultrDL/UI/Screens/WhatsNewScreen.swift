@@ -28,8 +28,8 @@ enum WhatsNew {
             ),
             WhatsNewItem(
                 icon: "doc.on.clipboard",
-                title: "Paste works again",
-                text: "If iOS asks whether KultrDL may paste, choose Allow Paste."
+                title: "A better Paste button",
+                text: "It finds a link however the other app copied it. If iOS asks whether KultrDL may paste, choose Allow Paste."
             ),
         ],
         "1.6.0": [

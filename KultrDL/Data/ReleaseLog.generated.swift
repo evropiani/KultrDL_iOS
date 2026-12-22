@@ -3,7 +3,7 @@
 /** Every released version's notes (Markdown), newest first. */
 let RELEASE_LOG: [(version: String, notes: String)] = [
     ("1.7.0", ####"""
-Follow the artists you like, see far more of what's new, and paste links again.
+Follow the artists you like, see far more of what's new, and a better Paste button.
 
 ## New
 
