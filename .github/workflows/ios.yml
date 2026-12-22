@@ -101,11 +101,23 @@ jobs:
           grep -E "BUILD (SUCCEEDED|FAILED)" build.log || tail -30 build.log
           grep -q "BUILD SUCCEEDED" build.log
 
+      # Started with screenshots=true (the store and README pictures), the
+      # screens search for and suggest only freely licensed music (Creative
+      # Commons Attribution): see docs/screenshots/CREDITS.md.
       - name: Screenshots in the simulator
         if: (github.ref != 'refs/heads/main' || inputs.screenshots) && hashFiles('KultrDL.xcodeproj/project.pbxproj') != ''
         continue-on-error: true
         timeout-minutes: 30
+        env:
+          STORE: ${{ inputs.screenshots && '1' || '' }}
         run: |
+          if [ -n "$STORE" ]; then
+            export SIMCTL_CHILD_KULTRDL_ONLY="Kevin MacLeod|Scott Buckley|Josh Woodward|Chris Zabriskie|Broke For Free|Kai Engel"
+            export SIMCTL_CHILD_KULTRDL_SEED="Scott Buckley"
+            export SIMCTL_CHILD_KULTRDL_LIKES="Kevin MacLeod|Josh Woodward|Chris Zabriskie"
+            export SIMCTL_CHILD_KULTRDL_FOUND="Kevin MacLeod"
+            export SIMCTL_CHILD_KULTRDL_ALBUM="Scott Buckley"
+          fi
           set -x
           mkdir -p shots
           xcrun simctl list runtimes > shots/runtimes.txt || true

@@ -195,7 +195,7 @@ final class Recommender {
             extraMixes: extraMixes,
             now: now
         )
-        let feed = await discovery.build(input)
+        let feed = ScreenshotContent.filter(await discovery.build(input))
         try Task.checkCancellation()
         cache.artists = artistCache.snapshot()
 

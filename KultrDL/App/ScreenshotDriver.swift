@@ -11,6 +11,11 @@ import KultrDLCore
  */
 @MainActor
 enum ScreenshotDriver {
+    /** What the screens search for: freely licensed artists in the store run (KULTRDL_*). */
+    private static func query(_ key: String, _ fallback: String) -> String {
+        ProcessInfo.processInfo.environment[key].flatMap { $0.isEmpty ? nil : $0 } ?? fallback
+    }
+
     static func start() {
         let env = ProcessInfo.processInfo.environment
         guard let screen = env["KULTRDL_SCREEN"], !screen.isEmpty else { return }
@@ -27,7 +32,7 @@ enum ScreenshotDriver {
 
     private static func seed(_ graph: AppGraph) async -> [Track] {
         if graph.library.favorites.count >= 4 { return graph.library.favorites }
-        guard let found = try? await graph.catalog.search(.youtubeMusic, "Daft Punk") else { return [] }
+        guard let found = try? await graph.catalog.search(.youtubeMusic, query("KULTRDL_SEED", "Daft Punk")) else { return [] }
         let tracks = Array(found.tracks.prefix(8))
         graph.library.setFavorite(Array(tracks.prefix(5)), true)
         for track in tracks.suffix(4) { graph.library.markPlayed(track.id) }
@@ -41,8 +46,8 @@ enum ScreenshotDriver {
     private static func suggestions(_ graph: AppGraph) async -> String {
         _ = await seed(graph)
         if graph.library.favorites.count < 9 {
-            for query in ["Massive Attack Teardrop", "Air Sexy Boy", "Justice D.A.N.C.E."] {
-                guard let found = try? await graph.catalog.search(.youtubeMusic, query) else { continue }
+            for liked in query("KULTRDL_LIKES", "Massive Attack Teardrop|Air Sexy Boy|Justice D.A.N.C.E.").split(separator: "|").map(String.init) {
+                guard let found = try? await graph.catalog.search(.youtubeMusic, liked) else { continue }
                 let tracks = Array(found.tracks.prefix(3))
                 graph.library.setFavorite(tracks, true)
                 for track in tracks { graph.library.markPlayed(track.id) }
@@ -68,10 +73,10 @@ enum ScreenshotDriver {
             graph.ui.searchQuery = ""
             actions.selectTab(.search)
         case "found":
-            actions.search("Get Lucky")
+            actions.search(query("KULTRDL_FOUND", "Get Lucky"))
             try? await Task.sleep(nanoseconds: 4_000_000_000)
         case "album":
-            guard let found = try? await graph.catalog.search(.youtubeMusic, "Random Access Memories"), let album = found.collections.first else {
+            guard let found = try? await graph.catalog.search(.youtubeMusic, query("KULTRDL_ALBUM", "Random Access Memories")), let album = found.collections.first else {
                 return "no album found"
             }
             actions.selectTab(.home)

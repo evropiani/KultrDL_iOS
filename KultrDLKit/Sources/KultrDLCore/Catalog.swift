@@ -38,6 +38,10 @@ public final class Catalog: @unchecked Sendable {
     }
 
     public func search(_ source: Source, _ query: String) async throws -> SearchResults {
+        ScreenshotContent.filter(try await searchAll(source, query))
+    }
+
+    private func searchAll(_ source: Source, _ query: String) async throws -> SearchResults {
         let q = query.trimmed()
         switch source {
         case .youtubeMusic:
