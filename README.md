@@ -192,6 +192,11 @@ XCFrameworks, [Citadel](https://github.com/orlandos-nl/Citadel) and SwiftNIO
 SSH for SFTP, and the [yt-dlp/ejs](https://github.com/yt-dlp/ejs) solver
 scripts (bundled).
 
+Their exact versions are written down in the two `Package.resolved` files (the
+app's and the package's), and CI builds with those and no others. To change
+one, edit `KultrDLKit/Package.swift` on a branch, start the iOS workflow there
+with `relock` on, and commit the two files it prints.
+
 ## License
 
 GNU General Public License v3.0, like KultrDL for Android. See [LICENSE](LICENSE).

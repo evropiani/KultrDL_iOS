@@ -159,10 +159,20 @@ final class SFTPSession: RemoteSession, @unchecked Sendable {
         return RemoteError("SFTP: \(text.prefix(200))")
     }
 
+    /** What the server answered when it said no. Citadel mostly throws the answer as it is, seldom wrapped. */
+    private static func answer(_ error: Error) -> SFTPMessage.Status? {
+        if let status = error as? SFTPMessage.Status { return status }
+        if case SFTPError.errorStatus(let status) = error { return status }
+        return nil
+    }
+
+    private static func isMissing(_ error: Error) -> Bool { answer(error)?.errorCode == .noSuchFile }
+
     private func guarded<T>(_ action: String, _ path: String, _ body: () async throws -> T) async throws -> T {
         do {
             return try await body()
-        } catch let SFTPError.errorStatus(status) {
+        } catch {
+            guard let status = Self.answer(error) else { throw error }
             switch status.errorCode {
             case .noSuchFile: throw RemoteError("“\(path)” doesn't exist on the server.")
             case .permissionDenied: throw RemoteError("The server doesn't allow KultrDL to \(action) “\(path)”.")
@@ -198,7 +208,7 @@ final class SFTPSession: RemoteSession, @unchecked Sendable {
     func isDirectory(_ path: String) async throws -> Bool {
         do {
             return Self.isDirectory(try await sftp.getAttributes(at: RemotePath.resolve(home, path)))
-        } catch let SFTPError.errorStatus(status) where status.errorCode == .noSuchFile {
+        } catch where Self.isMissing(error) {
             return false
         }
     }
@@ -212,6 +222,10 @@ final class SFTPSession: RemoteSession, @unchecked Sendable {
 
     func upload(_ file: URL, to path: String, progress: @escaping @Sendable (Int64) -> Void) async throws {
         let target = RemotePath.resolve(home, path)
+        try await guarded("write", target) { try await store(file, at: target, progress) }
+    }
+
+    private func store(_ file: URL, at target: String, _ progress: @escaping @Sendable (Int64) -> Void) async throws {
         let partial = target + ".part"
         if await canRename(in: RemotePath.parent(target)) {
             do {
@@ -282,7 +296,7 @@ final class SFTPSession: RemoteSession, @unchecked Sendable {
         do {
             _ = try await sftp.getAttributes(at: path)
             return true
-        } catch let SFTPError.errorStatus(status) where status.errorCode == .noSuchFile {
+        } catch where Self.isMissing(error) {
             return false
         }
     }

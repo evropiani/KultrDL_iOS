@@ -44,6 +44,23 @@ struct BackupFile: Codable {
         navidrome = c.optional(.navidrome)
     }
 
+    /** Everything that belongs in a backup; the servers only when asked, and never a way to sign in. */
+    @MainActor
+    static func of(_ graph: AppGraph, withServers: Bool) -> BackupFile {
+        var settings = graph.settings.settings
+        settings.spotifyClientSecret = ""
+        settings.lastFmApiKey = ""
+        if !withServers { settings.destination = nil }
+        var file = graph.library.snapshot(settings: settings)
+        file.taste = graph.taste.data
+        file.following = graph.follows.forBackup
+        if withServers {
+            file.servers = graph.servers.servers.map(\.withoutLogin)
+            file.navidrome = graph.navidrome.config.configured ? graph.navidrome.config.withoutLogin : nil
+        }
+        return file
+    }
+
     func encode() throws -> Data {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]

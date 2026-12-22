@@ -15,6 +15,10 @@ on:
         description: "Only take simulator screenshots (to the ci-screenshots branch), no release"
         type: boolean
         default: false
+      relock:
+        description: "On a branch: look the libraries up anew and print both Package.resolved files"
+        type: boolean
+        default: false
 
 # Building and testing only read the repository. The small jobs at the end,
 # which run nothing but GitHub's own tools, may publish.
@@ -67,11 +71,22 @@ jobs:
 
       # Every library in exactly the version written down in Package.resolved,
       # here and in the app: a new version comes in with a commit, never by itself.
+      # After a change in Package.swift, start this workflow on a branch with
+      # relock=true and commit the two files the simulator build prints.
       - name: Library versions
+        env:
+          RELOCK: ${{ inputs.relock && github.ref != 'refs/heads/main' && '1' || '' }}
         run: |
-          [ -f KultrDLKit/Package.resolved ] && echo "LOCKED=--only-use-versions-from-resolved-file" >> "$GITHUB_ENV"
-          [ -f "$APP_LOCK" ] && echo "APP_LOCKED=-onlyUsePackageVersionsFromResolvedFile" >> "$GITHUB_ENV"
-          true
+          if [ -n "$RELOCK" ]; then
+            rm -f KultrDLKit/Package.resolved "$APP_LOCK"
+            echo "RELOCK=1" >> "$GITHUB_ENV"
+            exit 0
+          fi
+          for file in KultrDLKit/Package.resolved "$APP_LOCK"; do
+            [ -f "$file" ] || { echo "::error::$file is missing."; exit 1; }
+          done
+          echo "LOCKED=--only-use-versions-from-resolved-file" >> "$GITHUB_ENV"
+          echo "APP_LOCKED=-onlyUsePackageVersionsFromResolvedFile" >> "$GITHUB_ENV"
 
       # Past release notes for the What's new page, so a new one is always in.
       - name: Release log
@@ -116,10 +131,12 @@ jobs:
           fi
           grep -E "error:" build.log | sed -E 's#^.*/KultrDL_iOS/##' | sort -u | head -150 || true
           grep -E "BUILD (SUCCEEDED|FAILED)" build.log || tail -30 build.log
-          echo "== library versions of the app"
-          cat "$APP_LOCK" || true
-          echo "== library versions of the package"
-          cat KultrDLKit/Package.resolved || true
+          if [ -n "${RELOCK:-}" ]; then
+            echo "== $APP_LOCK"
+            cat "$APP_LOCK" || true
+            echo "== KultrDLKit/Package.resolved"
+            cat KultrDLKit/Package.resolved || true
+          fi
           grep -q "BUILD SUCCEEDED" build.log
 
       # Started with screenshots=true (the store and README pictures), the
@@ -185,7 +202,11 @@ jobs:
             shoot 26 "" home found album player mini library following artist
             exit 0
           fi
-          shoot 26 "" home search found album player mini library following artist downloads settings appearance servers whatsnew foryou mix recommendations navidrome navidrome-listener karousel
+          # The Navidrome the two screens sign in to. Never on main, where this machine builds the release.
+          python3 -m venv "$RUNNER_TEMP/tools"
+          "$RUNNER_TEMP/tools/bin/pip" install --quiet --require-hashes -r .github/scripts/live-requirements.txt
+          PATH="$RUNNER_TEMP/tools/bin:$PATH" .github/scripts/navidrome.sh || true
+          shoot 26 "" home search found album player mini library following artist downloads queued resumed backup settings appearance servers whatsnew foryou mix recommendations navidrome navidrome-listener karousel
           shoot 18 "ios18-" home found mini following
           LOOK=light shoot 26 "light-" home found player whatsnew following artist
 
@@ -291,10 +312,12 @@ jobs:
   # services refuse datacenter addresses now and then. On a machine of its own,
   # so the test tools never touch the one that builds the app.
   live:
-    if: ${{ !inputs.screenshots }}
+    if: ${{ !inputs.screenshots && !inputs.relock }}
     runs-on: ${{ inputs.runner || 'macos-15' }}
     timeout-minutes: 60
     continue-on-error: true
+    env:
+      LOCKED: --only-use-versions-from-resolved-file
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -309,9 +332,6 @@ jobs:
 
       - name: Build the probe
         run: |
-          LOCKED=""
-          [ -f KultrDLKit/Package.resolved ] && LOCKED=--only-use-versions-from-resolved-file
-          echo "LOCKED=$LOCKED" >> "$GITHUB_ENV"
           status=0
           swift build --package-path KultrDLKit $LOCKED --product kultrdl-probe > build-probe.log 2>&1 || status=$?
           grep -E "error:" build-probe.log | sed -E 's#^.*/KultrDLKit/##' | sort -u | head -150 || true

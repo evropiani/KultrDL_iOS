@@ -602,6 +602,14 @@ struct Probe {
                         }
                         step = "delete"
                         try await session.delete(folder + "/Track 1.bin")
+                        step = "missing file"
+                        guard try await !session.isDirectory(folder + "/Track 1.bin") else { throw KultrError("a deleted file is still a folder") }
+                        do {
+                            try await session.delete(folder + "/Track 1.bin")
+                            throw KultrError("deleted a file that isn't there")
+                        } catch is RemoteError {
+                            // A readable reason, not the library's own.
+                        }
                         step = "folder check"
                         let dirOK = try await session.isDirectory("KultrDL probe")
                         return "home \(session.home), pin \(pin?.prefix(20) ?? "-")…, folder \(dirOK)"

@@ -96,6 +96,31 @@ enum ScreenshotDriver {
         return note + "; download of \(single.collection.title): \(follows.state(single.page))"
     }
 
+    /** What a backup gives away about servers, and that a password left in the Keychain reaches none restored from one. */
+    private static func backup(_ graph: AppGraph) -> String {
+        var server = SavedServer(name: "Test", serverProtocol: .sftp, host: "nas.example", port: 22)
+        server.username = "somebody"
+        server.folders = ["/music"]
+        graph.servers.save(server)
+        server.setSecrets(password: "not-a-password", privateKey: "", passphrase: "")
+        let before = graph.settings.settings.destination
+        graph.settings.update { $0.destination = Destination(serverId: server.id, folder: "/music") }
+        func written(_ withServers: Bool) -> Data { (try? BackupFile.of(graph, withServers: withServers).encode()) ?? Data() }
+        func says(_ data: Data) -> String {
+            let text = String(decoding: data, as: UTF8.self)
+            let found = [server.host, server.id, server.username, "not-a-password"].filter { text.contains($0) }
+            return "\(data.count) bytes with [\(found.joined(separator: ", "))]"
+        }
+        let plain = written(false), full = written(true)
+        graph.settings.update { $0.destination = before }
+        graph.servers.remove(server.id)
+        Keychain.set("not-a-password", for: "\(server.id).password")
+        let restored = (try? BackupFile.decode(full)).map { graph.servers.restore($0.servers) } ?? -1
+        let back = graph.servers.get(server.id)
+        defer { graph.servers.remove(server.id) }
+        return "without servers: \(says(plain)); with: \(says(full)); restored \(restored): \(back?.address ?? "nothing"), password \(back?.password.isEmpty == false ? "LEFT" : "gone")"
+    }
+
     private static func open(_ screen: String, _ graph: AppGraph) async -> String {
         let actions = graph.actions
         switch screen {
@@ -164,6 +189,25 @@ enum ScreenshotDriver {
             let job = graph.downloads.job(track.id)
             let stored = graph.library.stored(track.id)
             return "download \(job?.state.rawValue ?? "none"): \(job?.message ?? "") file=\(stored?.localPath ?? "-") size=\(stored?.localSize ?? 0)"
+        case "queued":
+            // Songs that are nothing but queued: the script closes the app on them, "resumed" says what became of them.
+            guard let found = try? await graph.catalog.search(.soundcloud, "Kevin MacLeod"), !found.tracks.isEmpty else { return "nothing found" }
+            graph.downloads.clearFinished()
+            graph.downloads.enqueue(Array(found.tracks.prefix(4)), preset: DownloadPreset(format: .mp3, quality: .k320), destination: nil)
+            actions.selectTab(.downloads)
+            return "\(graph.downloads.activeCount) in the queue"
+        case "resumed":
+            actions.selectTab(.downloads)
+            let waiting = graph.downloads.activeCount
+            for _ in 0..<150 where graph.downloads.activeCount > 0 { try? await Task.sleep(nanoseconds: 1_000_000_000) }
+            let jobs = graph.downloads.jobs.map { job -> String in
+                let song = graph.library.track(job.trackId)?.title ?? "UNKNOWN SONG"
+                return "\(song) \(job.state.rawValue) \(job.message ?? "") \(graph.library.stored(job.trackId)?.localSize ?? 0)"
+            }
+            return "\(waiting) still in the queue; \(jobs.joined(separator: "; "))"
+        case "backup":
+            actions.selectTab(.settings)
+            return backup(graph)
         case "foryou":
             actions.selectTab(.home)
             return await suggestions(graph)

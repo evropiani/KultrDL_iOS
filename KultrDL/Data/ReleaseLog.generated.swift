@@ -18,6 +18,7 @@ Safer servers and backups, and downloads that survive a restart.
 - **Waiting downloads are no longer lost** when iOS closes the app. They carry on the next time.
 - **RSA keys work for SFTP** on servers that run OpenSSH, which most do.
 - Replacing a file on your server can no longer lose the old one when the upload breaks off. Uploads are also checked for their full size, and nothing half-finished stays behind.
+- When an SFTP server refuses something, KultrDL says why in plain words.
 - **Play** works again after a song failed.
 - Navidrome covers are kept on the phone, so they show offline. Downloads from Navidrome get their cover too.
 - One refused YouTube link no longer changes how all songs are loaded.

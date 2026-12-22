@@ -506,19 +506,8 @@ private struct BackupSettings: View {
         Form {
             Section {
                 Button("Back up library") {
-                    var settings = graph.settings.settings
-                    settings.spotifyClientSecret = ""
-                    settings.lastFmApiKey = ""
-                    if !withServers { settings.destination = nil }
-                    var file = graph.library.snapshot(settings: settings)
-                    file.taste = graph.taste.data
-                    file.following = graph.follows.forBackup
-                    if withServers {
-                        file.servers = graph.servers.servers.map(\.withoutLogin)
-                        file.navidrome = graph.navidrome.config.configured ? graph.navidrome.config.withoutLogin : nil
-                    }
                     do {
-                        document = BackupDocument(data: try file.encode())
+                        document = BackupDocument(data: try BackupFile.of(graph, withServers: withServers).encode())
                         exporting = true
                     } catch {
                         graph.messages.error(describe(error))

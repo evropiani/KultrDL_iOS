@@ -152,6 +152,8 @@ final class Downloads {
             if job(t.id)?.isActive == true { continue }
             put(DownloadJob(trackId: t.id, preset: preset, destination: target))
         }
+        // The queue is on disk by now; its songs have to be as well.
+        graph.library.saveNow()
         start()
     }
 
