@@ -15,6 +15,23 @@ struct WhatsNewItem: Identifiable {
 @MainActor
 enum WhatsNew {
     static let notes: [String: [WhatsNewItem]] = [
+        "1.7.0": [
+            WhatsNewItem(
+                icon: "person.crop.circle.badge.plus",
+                title: "Follow artists",
+                text: "Find them in search, on an album or in any song's menu. Their new releases show on Home and in Library → Following, and the button on the cover downloads the whole release."
+            ),
+            WhatsNewItem(
+                icon: "sparkles",
+                title: "Many more new releases",
+                text: "KultrDL now asks about up to 400 of the artists you play instead of 25, and shows new music by similar artists, too."
+            ),
+            WhatsNewItem(
+                icon: "doc.on.clipboard",
+                title: "Paste works again",
+                text: "If iOS asks whether KultrDL may paste, choose Allow Paste."
+            ),
+        ],
         "1.6.0": [
             WhatsNewItem(
                 icon: "sparkles",
