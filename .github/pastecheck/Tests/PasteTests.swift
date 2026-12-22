@@ -35,10 +35,19 @@ final class PasteTests: XCTestCase {
         try check("sentence") { UIPasteboard.general.string = "Listen to this song: \(self.link) 🎵" }
     }
 
-    private func check(_ name: String, _ copy: () -> Void) throws {
+    /**
+     * On some iPhones the button brings nothing although a link is copied.
+     * KultrDL then asks the clipboard itself, which iOS has the user allow.
+     */
+    func testButtonBringsNothing() throws {
+        try check("nothing handed over", environment: ["KULTRDL_PASTE_NOTHING": "1"]) { UIPasteboard.general.string = self.link }
+    }
+
+    private func check(_ name: String, environment: [String: String] = [:], _ copy: () -> Void) throws {
         copy()
         let app = XCUIApplication(bundleIdentifier: "app.kultr.dl")
         app.terminate()
+        app.launchEnvironment = environment
         app.launch()
         let button = app.buttons["Paste"].firstMatch
         XCTAssertTrue(button.waitForExistence(timeout: 30), "no Paste button")
@@ -63,7 +72,10 @@ final class PasteTests: XCTestCase {
             }
             // iOS asking whether KultrDL may paste would mean the button's own permission wasn't used.
             let alert = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
-            if alert.exists {
+            if alert.exists, !environment.isEmpty {
+                print("PASTECHECK \(name): iOS asked “\(alert.label)”")
+                alert.buttons["Allow Paste"].tap()
+            } else if alert.exists {
                 outcome = "asked: \(alert.label)"
                 break
             }

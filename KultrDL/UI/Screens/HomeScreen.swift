@@ -132,11 +132,13 @@ private struct LinkCard: View {
                     .foregroundStyle(c.ink2)
                     .fixedSize(horizontal: false, vertical: true)
                 PasteButton(supportedContentTypes: Pasted.types) { items in
-                    Task { @MainActor in
-                        if let link = await Pasted.link(items) {
-                            AppGraph.shared.actions.search(link)
-                        } else {
-                            AppGraph.shared.messages.show("What you copied has no link in it. Copy a song's, album's or playlist's link and try again.")
+                    Pasted.read(items) { outcome in
+                        let messages = AppGraph.shared.messages
+                        switch outcome {
+                        case .link(let link): AppGraph.shared.actions.search(link)
+                        case .noLink: messages.show("What you copied has no link in it. Copy a song's, album's or playlist's link and try again.", long: true)
+                        case .empty: messages.show("Nothing is copied. Copy a link first, then tap Paste.")
+                        case .refused: messages.show("iOS didn't let KultrDL read what you copied. Tap Paste again and choose Allow Paste, or allow it in the Settings app under KultrDL → Paste from Other Apps.", long: true)
                         }
                     }
                 }

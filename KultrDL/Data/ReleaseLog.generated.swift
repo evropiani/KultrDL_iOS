@@ -19,7 +19,7 @@ Follow the artists you like, see far more of what's new, and paste links again.
 
 ## Fixed
 
-- **Paste on Home** finds the link however the other app copied it.
+- **Paste on Home** finds the link however the other app copied it. When iOS hands the button nothing, KultrDL asks for the clipboard itself, and iOS may ask you to allow it.
 
 ## Install
 
