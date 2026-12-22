@@ -435,7 +435,61 @@ final class RecommendationSourceTests: XCTestCase {
         XCTAssertEqual(param(search, "songOffset"), "0")
         let stream = client.streamUrl("s1")
         XCTAssertTrue(client.owns(stream))
-        XCTAssertTrue(client.authenticate(stream).contains("&t="))
+        XCTAssertTrue(try client.authenticate(stream).contains("&t="))
+    }
+
+    /** The token stays good for as long as the password does, so only the server itself may get it. */
+    func testOnlyTheNavidromeServerGetsTheLogin() throws {
+        let client = Subsonic(http: Http(), server: .init(url: "HTTP://NAS.local:4533/music/", username: "kultr", password: "sesame"))
+        XCTAssertTrue(client.owns("http://nas.local:4533/music/rest/stream?id=1"))
+        for other in [
+            "http://nas.local:4534/music/rest/stream?id=1", "https://nas.local:4533/music/rest/stream?id=1",
+            "http://nas.local:4533.evil.test/music/rest/stream?id=1", "http://nas.local:4533@evil.test/music/rest/stream?id=1",
+            "http://nas.local:4533/rest/stream?id=1", "http://nas.local.evil.test:4533/music/rest/stream?id=1", "nonsense", "",
+        ] {
+            XCTAssertFalse(client.owns(other), other)
+            XCTAssertThrowsError(try client.authenticate(other), other)
+            XCTAssertNil(client.signed(other), other)
+        }
+        XCTAssertTrue(Subsonic(http: Http(), server: .init(url: "https://music.test", username: "a", password: "b")).owns("https://music.test:443/rest/stream?id=1"))
+
+        // A cover saved under an earlier address is asked for on this server instead.
+        let moved = try XCTUnwrap(client.signed("http://old.test/rest/getCoverArt?id=al%2F1&size=300"))
+        XCTAssertTrue(moved.hasPrefix("HTTP://NAS.local:4533/music/rest/getCoverArt?id=al%2F1&size=300&u=kultr&t="), moved)
+        XCTAssertNil(client.signed("http://old.test/rest/stream?id=1"))
+        XCTAssertNil(client.signed(moved), "signed already")
+        XCTAssertNil(client.signed("https://i.scdn.co/image/abc"))
+    }
+
+    func testBackupsDoNotSayWhereNavidromeIs() throws {
+        let client = Subsonic(http: Http(), server: .init(url: "http://nas.local:4533/music", username: "kultr", password: "sesame"))
+        let song = try XCTUnwrap(Subsonic.parseSong(JSON.parse(Data(#"{"id":"s 1","title":"T","artist":"A","coverArt":"al-1"}"#.utf8))))
+        let track = client.toTrack(song)
+        XCTAssertEqual(Subsonic.songId(track), "s 1")
+        let out = BackupLinks.outgoing(track)
+        XCTAssertEqual(out.streamUrl, "http://navidrome.invalid/rest/stream?id=s%201")
+        XCTAssertEqual(out.artworkUrl, "http://navidrome.invalid/rest/getCoverArt?id=al-1&size=600")
+        XCTAssertEqual(BackupLinks.incoming(out), out)
+        XCTAssertEqual(BackupLinks.incoming(track), out, "an old backup's address goes too")
+        XCTAssertNotNil(client.signed(try XCTUnwrap(out.artworkUrl)), "covers come from the server that is signed in to")
+
+        var web = Track(id: "youtube:1", source: .youtube, title: "T", artist: "A")
+        web.streamUrl = "https://www.youtube.com/watch?v=1"
+        web.pageUrl = "tel:+123"
+        web.matchUrl = "file:///etc/passwd"
+        web.artworkUrl = "HTTPS://i.ytimg.com/1.jpg"
+        XCTAssertEqual(BackupLinks.outgoing(web), web)
+        let back = BackupLinks.incoming(web)
+        XCTAssertEqual(back.streamUrl, web.streamUrl)
+        XCTAssertEqual(back.artworkUrl, web.artworkUrl)
+        XCTAssertNil(back.pageUrl)
+        XCTAssertNil(back.matchUrl)
+
+        var phone = Track(id: "phone:1", source: .phone, title: "T", artist: "A")
+        phone.streamUrl = "ipod-library://item/item.m4a?id=1"
+        XCTAssertEqual(BackupLinks.incoming(phone).streamUrl, phone.streamUrl)
+        phone.streamUrl = "file:///private/var/x"
+        XCTAssertNil(BackupLinks.incoming(phone).streamUrl)
     }
 
     func testSubsonicSaysWhetherTheAccountIsAnAdmin() async throws {

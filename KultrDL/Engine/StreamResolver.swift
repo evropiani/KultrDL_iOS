@@ -6,7 +6,8 @@ import KultrDLCore
  * when AVPlayer can play it, otherwise the audio stream of its recording —
  * found by matching for catalogue tracks (Spotify, Apple Music…). Streams
  * are cached until shortly before their links expire. When YouTube refuses
- * a stream (403), the next client is tried, and the one that works is kept.
+ * a stream (403), the next client is tried; when that keeps happening, the
+ * one that works is asked first from then on.
  */
 @MainActor
 final class StreamResolver {
@@ -19,7 +20,11 @@ final class StreamResolver {
 
     private unowned let graph: AppGraph
     private var cache: [String: MediaStream] = [:]
+    /** When each stream in [cache] was found. */
+    private var foundAt: [String: Date] = [:]
     private var refused: [String: Set<String>] = [:]
+    /** Songs in a row the client asked first was refused for, while another one got them. */
+    private var detours: Set<String> = []
     private var inFlight: [String: Task<Resolved, Error>] = [:]
     /** Songs being got ready ahead. */
     private var preparing: Set<String> = []
@@ -119,15 +124,25 @@ final class StreamResolver {
             guard let url = track.streamUrl.flatMap(URL.init(string:)) else { return nil }
             return .direct(url)
         case .navidrome:
-            guard let stream = track.streamUrl else { throw KultrError("Unknown Navidrome song.") }
-            guard let client = graph.navidrome.client(graph.http) else {
-                throw KultrError("Navidrome isn't connected any more (Settings → Recommendations → Navidrome).")
-            }
-            guard let url = URL(string: client.authenticate(stream)) else { throw KultrError("The Navidrome address is broken.") }
+            let (client, songId) = try navidrome(track)
+            guard let url = URL(string: try client.authenticate(client.streamUrl(songId))) else { throw KultrError("The Navidrome address is broken.") }
             return .direct(url)
         default:
             return nil
         }
+    }
+
+    /**
+     * The Navidrome signed in to now and the song's id there. The address
+     * saved with the song isn't used: it may be of an earlier server, or
+     * come out of someone's backup, and must not get the login.
+     */
+    private func navidrome(_ track: Track) throws -> (Subsonic, String) {
+        guard let client = graph.navidrome.client(graph.http) else {
+            throw KultrError("Navidrome isn't connected any more (Settings → Recommendations → Navidrome).")
+        }
+        guard let songId = Subsonic.songId(track) else { throw KultrError("Unknown Navidrome song.") }
+        return (client, songId)
     }
 
     private var preferredClient: String? {
@@ -148,6 +163,7 @@ final class StreamResolver {
         }
         let stream = try await graph.finder.find(source, purpose: .playback(saver: saver), client: preferredClient, onlyClient: only)
         cache[track.id] = stream
+        foundAt[track.id] = Date()
         return .remote(stream)
     }
 
@@ -157,6 +173,12 @@ final class StreamResolver {
      */
     func refuse(_ trackId: String) -> Bool {
         guard let client = cache[trackId]?.client else { return false }
+        if let found = foundAt[trackId], Date().timeIntervalSince(found) > 120 {
+            // A link that was good a while ago is only too old, or was made for
+            // another network: the same client gives a fresh one.
+            cache[trackId] = nil
+            return true
+        }
         var set = refused[trackId] ?? []
         set.insert(client)
         refused[trackId] = set
@@ -164,10 +186,26 @@ final class StreamResolver {
         return graph.engine.config.clients.contains { !set.contains($0.key) }
     }
 
-    /** [trackId] plays: when it took a different client, start with that one from now on. */
+    /** [trackId] plays. */
     func playing(_ trackId: String) {
-        defer { refused[trackId] = nil }
-        guard refused[trackId]?.isEmpty == false, let client = cache[trackId]?.client else { return }
+        worked(cache[trackId]?.client, for: trackId, after: refused[trackId] ?? [])
+        refused[trackId] = nil
+    }
+
+    /**
+     * [client] got a song, after [refused] ones didn't. Once can be a hiccup
+     * on YouTube's side; when the client asked first is refused for three
+     * songs in a row, the one that works is asked first from then on.
+     */
+    func worked(_ client: String?, for trackId: String, after refused: Set<String>) {
+        guard let client else { return }
+        if refused.isEmpty {
+            if client == graph.engine.config.order(startingWith: preferredClient).first?.key { detours = [] }
+            return
+        }
+        detours.insert(trackId)
+        guard detours.count >= 3 else { return }
+        detours = []
         if client != graph.settings.settings.youtubeClient {
             graph.settings.update { $0.youtubeClient = client }
         }
@@ -181,11 +219,8 @@ final class StreamResolver {
         switch track.source {
         case .navidrome:
             // The original file, with the login.
-            guard let client = graph.navidrome.client(graph.http) else {
-                throw KultrError("Navidrome isn't connected any more (Settings → Recommendations → Navidrome).")
-            }
-            guard let stream = track.streamUrl else { throw KultrError("Unknown Navidrome song.") }
-            return client.authenticate(stream.replacingOccurrences(of: "/rest/stream?", with: "/rest/download?"))
+            let (client, songId) = try navidrome(track)
+            return try client.authenticate(client.downloadUrl(songId))
         case .phone where track.streamUrl != nil:
             throw KultrError("“\(track.title)” is already on this phone.")
         case .phone:

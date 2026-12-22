@@ -13,16 +13,20 @@ final class ImageLoader: @unchecked Sendable {
 
     private let memory = NSCache<NSString, UIImage>()
     private let session: URLSession
+    /** The files, under their plain address: never one with a login in it. */
+    private let files: URLCache
     /** Adds a login to addresses that need one (Navidrome covers); the cache keys stay the plain address. */
     var sign: (@Sendable (URL) -> URL)?
 
     private init() {
         memory.totalCostLimit = 96 * 1024 * 1024
-        let directory = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("artwork", isDirectory: true)
+        let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+        // Up to 1.7.0 Navidrome covers were kept under addresses with the login in them.
+        try? FileManager.default.removeItem(at: caches.appendingPathComponent("artwork", isDirectory: true))
+        files = URLCache(memoryCapacity: 16 * 1024 * 1024, diskCapacity: 512 * 1024 * 1024, directory: caches.appendingPathComponent("covers", isDirectory: true))
         let config = URLSessionConfiguration.default
-        config.urlCache = URLCache(memoryCapacity: 16 * 1024 * 1024, diskCapacity: 512 * 1024 * 1024, directory: directory)
-        config.requestCachePolicy = .returnCacheDataElseLoad
+        config.urlCache = nil
+        config.requestCachePolicy = .reloadIgnoringLocalCacheData
         config.httpMaximumConnectionsPerHost = 6
         session = URLSession(configuration: config)
     }
@@ -37,12 +41,31 @@ final class ImageLoader: @unchecked Sendable {
 
     func image(_ url: URL, pixelSize: Int) async -> UIImage? {
         if let hit = cached(url, pixelSize: pixelSize) { return hit }
-        guard let result = try? await session.data(from: sign?(url) ?? url) else { return nil }
-        if let http = result.1 as? HTTPURLResponse, !(200..<300).contains(http.statusCode) { return nil }
-        guard let image = Self.downsample(result.0, pixelSize: pixelSize) else { return nil }
+        guard let data = await data(url), let image = Self.downsample(data, pixelSize: pixelSize) else { return nil }
         let cost = Int(image.size.width * image.size.height * image.scale * image.scale * 4)
         memory.setObject(image, forKey: key(url, pixelSize), cost: cost)
         return image
+    }
+
+    /** The picture file at [url]: the copy on the phone when there is one, so covers show offline too. */
+    func data(_ url: URL) async -> Data? {
+        if url.isFileURL { return try? Data(contentsOf: url) }
+        let plain = URLRequest(url: url)
+        if let hit = files.cachedResponse(for: plain) { return hit.data }
+        guard let (data, response) = try? await session.data(from: sign?(url) ?? url) else { return nil }
+        if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) { return nil }
+        // A Subsonic server answers "not found" with HTTP 200 and a text: only pictures are kept.
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil), CGImageSourceGetCount(source) > 0 else { return nil }
+        let headers = ["Content-Type": response.mimeType ?? "image/jpeg", "Cache-Control": "max-age=31536000"]
+        if let kept = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: headers) {
+            files.storeCachedResponse(CachedURLResponse(response: kept, data: data), for: plain)
+        }
+        return data
+    }
+
+    func clear() {
+        files.removeAllCachedResponses()
+        memory.removeAllObjects()
     }
 
     static func downsample(_ data: Data, pixelSize: Int) -> UIImage? {

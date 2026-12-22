@@ -1,21 +1,27 @@
 #!/bin/bash
-# A throwaway Navidrome on the runner for the live check: the macOS build
-# from its latest release, five short tagged songs, an admin account
+# A throwaway Navidrome on the runner for the live check: the macOS build of
+# one known release, checked against its checksum, five short tagged songs, an admin account
 # (admin / kultr-pass) and a normal one that has played them (listener /
 # listen-pass), as people listen. Prints the address for KULTRDL_NAVIDROME,
 # or nothing when it couldn't be started (the probe then skips its checks).
 set -u
 dir="${RUNNER_TEMP:-/tmp}/navidrome"
 mkdir -p "$dir/music" "$dir/data"
-auth=()
-[ -n "${GH_TOKEN:-}" ] && auth=(-H "Authorization: Bearer $GH_TOKEN")
-asset=$(curl -fsSL --max-time 30 "${auth[@]}" https://api.github.com/repos/navidrome/navidrome/releases/latest |
-  python3 -c 'import sys, json; print(next(a["browser_download_url"] for a in json.load(sys.stdin)["assets"] if a["name"].endswith("_darwin_arm64.tar.gz")))') || exit 0
+version=0.65.0
+if [ "$(uname -m)" = arm64 ]; then
+  asset="navidrome_${version}_darwin_arm64.tar.gz"
+  sha256=f3a4adaa00c983876dff05eca9565a2cf603d067a80d8d5f01fe96af269c8243
+else
+  asset="navidrome_${version}_darwin_amd64.tar.gz"
+  sha256=935bd14c4ff3ab55d52c84112d343f9d81bb8b7e8cf8348b68959d0b834f1edc
+fi
 echo "Navidrome: $asset" >&2
-curl -fsSL --max-time 180 "$asset" | tar -xz -C "$dir" || exit 0
+curl -fsSL --max-time 180 -o "$dir/$asset" "https://github.com/navidrome/navidrome/releases/download/v$version/$asset" || exit 0
+echo "$sha256  $dir/$asset" | shasum -a 256 --check - >&2 || exit 0
+tar -xzf "$dir/$asset" -C "$dir" || exit 0
 [ -x "$dir/navidrome" ] || exit 0
 
-pip3 install --quiet --break-system-packages mutagen 2>/dev/null || pip3 install --quiet mutagen 2>/dev/null || true
+# mutagen comes from live-requirements.txt.
 python3 - "$dir/music" >&2 <<'PY'
 import math, os, struct, subprocess, sys, wave
 from mutagen.mp4 import MP4

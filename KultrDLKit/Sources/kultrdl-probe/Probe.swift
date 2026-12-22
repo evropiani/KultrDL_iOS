@@ -432,7 +432,7 @@ struct Probe {
                 return "\(data.count / 1024) KB"
             }
             await check("download the original") {
-                let url = client.authenticate(client.streamUrl(song.id).replacingOccurrences(of: "/rest/stream?", with: "/rest/download?"))
+                let url = try client.authenticate(client.downloadUrl(song.id))
                 let data = try await http.getData(url)
                 guard data.count > 10_000 else { throw KultrError("\(data.count) bytes") }
                 return "\(data.count / 1024) KB, starts \(data.prefix(8).map { String(format: "%02x", $0) }.joined())"
@@ -566,6 +566,8 @@ struct Probe {
         let keysDir = URL(fileURLWithPath: ProcessInfo.processInfo.environment["KULTRDL_TEST_KEYS"] ?? "/tmp/kultrdl-test-keys")
         let file = work.appendingPathComponent("upload.bin")
         try? Data((0..<700_000).map { UInt8($0 % 251) }).write(to: file)
+        let shorter = work.appendingPathComponent("upload2.bin")
+        try? Data(repeating: 7, count: 300_000).write(to: shorter)
 
         func roundTrip(_ name: String, _ connection: Connection) async {
             await check(name) {
@@ -592,6 +594,12 @@ struct Probe {
                         let entries = try await session.list(folder)
                         guard let entry = entries.first(where: { $0.name == "Track 1.bin" }) else { throw KultrError("the upload isn't listed") }
                         guard entry.size == 700_000 else { throw KultrError("size \(entry.size) instead of 700000") }
+                        step = "replace"
+                        try await session.upload(shorter, to: folder + "/Track 1.bin") { _ in }
+                        let after = try await session.list(folder)
+                        guard after.map(\.name) == ["Track 1.bin"], after[0].size == 300_000 else {
+                            throw KultrError("after replacing it: \(after.map { "\($0.name) \($0.size)" })")
+                        }
                         step = "delete"
                         try await session.delete(folder + "/Track 1.bin")
                         step = "folder check"
@@ -619,7 +627,14 @@ struct Probe {
             }
             let passphrase = key.hasSuffix("-pass") ? "keypass" : ""
             await check("read key \(key)") { try Remote.checkKey(text, passphrase: passphrase) }
-            await roundTrip("SFTP key \(key)", Connection(serverProtocol: .sftp, host: "127.0.0.1", port: 2222, username: "kultr", privateKey: text, passphrase: passphrase))
+            // asyncssh wants an RSA key under the name NIOSSH can't give it (see ModernRSA).
+            if !key.hasPrefix("rsa") {
+                await roundTrip("SFTP key \(key)", Connection(serverProtocol: .sftp, host: "127.0.0.1", port: 2222, username: "kultr", privateKey: text, passphrase: passphrase))
+            }
+            // The Mac's own OpenSSH, which is what most servers run.
+            if let user = ProcessInfo.processInfo.environment["KULTRDL_OPENSSH_USER"], !user.isEmpty {
+                await roundTrip("OpenSSH key \(key)", Connection(serverProtocol: .sftp, host: "127.0.0.1", port: 2223, username: user, privateKey: text, passphrase: passphrase))
+            }
         }
         await check("SFTP wrong password is refused") {
             do {

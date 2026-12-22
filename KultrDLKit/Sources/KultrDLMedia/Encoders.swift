@@ -100,6 +100,7 @@ final class FLACEncoder: PCMEncoder {
     private let channels: Int
     private let bits: Int
     private var ints: [Int32] = []
+    private var released = false
 
     init(url: URL, sampleRate: Double, channels: Int, bits: Int, tags: TrackTags) throws {
         guard let enc = FLAC__stream_encoder_new() else { throw KultrError("The FLAC encoder couldn't start.") }
@@ -142,10 +143,22 @@ final class FLACEncoder: PCMEncoder {
         }
         let status = FLAC__stream_encoder_init_file(enc, url.path, nil, nil)
         guard status == FLAC__STREAM_ENCODER_INIT_STATUS_OK else {
-            FLAC__stream_encoder_delete(enc)
-            for b in blocks { FLAC__metadata_object_delete(b) }
+            release()
             throw KultrError("The FLAC encoder couldn't open its file (\(status.rawValue)).")
         }
+    }
+
+    private func release() {
+        guard !released else { return }
+        released = true
+        FLAC__stream_encoder_delete(encoder)
+        for b in blocks { FLAC__metadata_object_delete(b) }
+        blocks = []
+    }
+
+    // Cancelled, or failed on the way: nobody called finish.
+    deinit {
+        release()
     }
 
     func write(_ samples: [Float]) throws {
@@ -162,9 +175,7 @@ final class FLACEncoder: PCMEncoder {
 
     func finish() async throws {
         let ok = FLAC__stream_encoder_finish(encoder)
-        FLAC__stream_encoder_delete(encoder)
-        for b in blocks { FLAC__metadata_object_delete(b) }
-        blocks = []
+        release()
         guard ok != 0 else { throw KultrError("The FLAC file couldn't be finished.") }
     }
 }
@@ -176,6 +187,7 @@ final class OpusFileEncoder: PCMEncoder {
     private let encoder: OpaquePointer
     private let comments: OpaquePointer
     private let channels: Int
+    private var released = false
 
     init(url: URL, sampleRate: Double, channels: Int, kbps: Int, tags: TrackTags) throws {
         guard let c = ope_comments_create() else { throw KultrError("The Opus encoder couldn't start.") }
@@ -209,9 +221,20 @@ final class OpusFileEncoder: PCMEncoder {
 
     func finish() async throws {
         let result = ope_encoder_drain(encoder)
+        release()
+        guard result == 0 else { throw KultrError("The Opus file couldn't be finished (\(result)).") }
+    }
+
+    private func release() {
+        guard !released else { return }
+        released = true
         ope_encoder_destroy(encoder)
         ope_comments_destroy(comments)
-        guard result == 0 else { throw KultrError("The Opus file couldn't be finished (\(result)).") }
+    }
+
+    // Cancelled, or failed on the way: nobody called finish.
+    deinit {
+        release()
     }
 }
 

@@ -53,8 +53,7 @@ final class AppGraph {
         // Navidrome covers are stored without the login; it is added to each request.
         let navidromeClient = navidrome.shared
         ImageLoader.shared.sign = { url in
-            guard let client = navidromeClient.value, client.owns(url.absoluteString) else { return url }
-            return URL(string: client.authenticate(url.absoluteString)) ?? url
+            navidromeClient.value?.signed(url.absoluteString).flatMap(URL.init(string:)) ?? url
         }
 
         network.onChange = { [unowned self] in self.downloads.start() }

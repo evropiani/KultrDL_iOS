@@ -12,6 +12,7 @@ public struct LinkTarget: Equatable, Sendable {
 
 public enum Links {
     private static let urlPattern = Rx.i(#"https?://[^\s<>"']+"#)
+    private static let webPattern = Rx.i(#"https?://[^\s/?#][^\p{Cc}]*"#)
     private static let spotifyUri = Rx(#"^spotify:(track|album|playlist|artist):([A-Za-z0-9]+)$"#)
 
     /** The first link in shared text ("Listen to this: https://…"). */
@@ -44,6 +45,12 @@ public enum Links {
         if let map = value as? [String: Any] { return map.sorted { $0.key < $1.key }.flatMap { strings($0.value) } }
         return []
     }
+
+    /**
+     * Whether [url] is a web address and nothing else. Links that come out
+     * of a backup are checked with this before anything opens them.
+     */
+    public static func isWeb(_ url: String) -> Bool { webPattern.matches(url) }
 
     public static func isLink(_ text: String) -> Bool {
         let t = text.trimmed()

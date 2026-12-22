@@ -142,12 +142,23 @@ public enum TextTools {
             .replacingOccurrences(of: "&amp;", with: "&")
     }
 
-    /** A name safe for a file on any file system. */
-    public static func fileName(_ text: String, max: Int = 120) -> String {
+    /**
+     * A name safe for a file on any file system. File systems count a name
+     * in bytes (255 at most) and most letters outside Latin take two to
+     * four, so [maxBytes] leaves room for an extension and a temporary suffix.
+     */
+    public static func fileName(_ text: String, max: Int = 120, maxBytes: Int = 200) -> String {
         var cleaned = unsafeFileChars.replace(text, with: "_")
         cleaned = whitespace.replace(cleaned, with: " ").trimmed()
         cleaned = cleaned.trimmingCharacters(in: CharacterSet(charactersIn: "."))
-        let cut = String(cleaned.prefix(max))
+        var cut = ""
+        var bytes = 0
+        for character in cleaned.prefix(max) {
+            bytes += String(character).utf8.count
+            if bytes > maxBytes { break }
+            cut.append(character)
+        }
+        while let last = cut.last, last == " " || last == "." { cut.removeLast() }
         return cut.isEmpty ? "track" : cut
     }
 }

@@ -13,7 +13,8 @@ import NIOSSH
  * ECDSA (P-256, P-384, P-521) and RSA.
  */
 enum SSHKeys {
-    static func parse(_ raw: String, passphrase: String) throws -> NIOSSHPrivateKey {
+    /** The key, in every form worth offering to the server (RSA has two). */
+    static func parse(_ raw: String, passphrase: String) throws -> [NIOSSHPrivateKey] {
         let text = raw.replacingOccurrences(of: "\r", with: "").trimmed()
         if text.hasPrefix("PuTTY-User-Key-File-") { return try putty(text) }
         if text.contains("BEGIN OPENSSH PRIVATE KEY") { return try openSSH(text, passphrase: passphrase) }
@@ -40,7 +41,7 @@ enum SSHKeys {
      * "openssh-key-v1": read here rather than by Citadel, which refuses keys
      * made with 32 or more bcrypt rounds and knows only the CTR ciphers.
      */
-    private static func openSSH(_ text: String, passphrase: String) throws -> NIOSSHPrivateKey {
+    private static func openSSH(_ text: String, passphrase: String) throws -> [NIOSSHPrivateKey] {
         guard let pem = PEM(text) else { throw RemoteError("The OpenSSH key couldn't be read.") }
         var r = SSHReader(pem.der)
         guard r.take(15) == Array("openssh-key-v1\0".utf8),
@@ -67,7 +68,7 @@ enum SSHKeys {
             guard priv.string() != nil, let secret = priv.string(), secret.count == 64 else {
                 throw RemoteError("The Ed25519 key couldn't be read.")
             }
-            return NIOSSHPrivateKey(ed25519Key: try Curve25519.Signing.PrivateKey(rawRepresentation: Array(secret.prefix(32))))
+            return [NIOSSHPrivateKey(ed25519Key: try Curve25519.Signing.PrivateKey(rawRepresentation: Array(secret.prefix(32))))]
         case "ssh-rsa":
             guard let n = priv.string(), let e = priv.string(), let d = priv.string(),
                   let iqmp = priv.string(), let p = priv.string(), let q = priv.string()
@@ -228,7 +229,7 @@ enum SSHKeys {
         return out
     }
 
-    private static func pkcs8(_ der: Data) throws -> NIOSSHPrivateKey {
+    private static func pkcs8(_ der: Data) throws -> [NIOSSHPrivateKey] {
         var top = DER(der)
         guard var seq = top.sequence() else { throw RemoteError("The key couldn't be read.") }
         _ = seq.integer() // version
@@ -239,7 +240,7 @@ enum SSHKeys {
         case [0x2B, 0x65, 0x70]: // Ed25519
             var o = DER(Data(inner))
             guard let raw = o.octetString(), raw.count == 32 else { throw RemoteError("The Ed25519 key couldn't be read.") }
-            return NIOSSHPrivateKey(ed25519Key: try Curve25519.Signing.PrivateKey(rawRepresentation: raw))
+            return [NIOSSHPrivateKey(ed25519Key: try Curve25519.Signing.PrivateKey(rawRepresentation: raw))]
         case [0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 0x01, 0x01, 0x01]: // RSA
             return try rsa(pkcs1: Data(inner))
         case [0x2A, 0x86, 0x48, 0xCE, 0x3D, 0x02, 0x01]: // EC
@@ -249,30 +250,29 @@ enum SSHKeys {
         }
     }
 
-    private static func ecdsa(der: Data) throws -> NIOSSHPrivateKey {
-        if let k = try? P256.Signing.PrivateKey(derRepresentation: der) { return NIOSSHPrivateKey(p256Key: k) }
-        if let k = try? P384.Signing.PrivateKey(derRepresentation: der) { return NIOSSHPrivateKey(p384Key: k) }
-        if let k = try? P521.Signing.PrivateKey(derRepresentation: der) { return NIOSSHPrivateKey(p521Key: k) }
+    private static func ecdsa(der: Data) throws -> [NIOSSHPrivateKey] {
+        if let k = try? P256.Signing.PrivateKey(derRepresentation: der) { return [NIOSSHPrivateKey(p256Key: k)] }
+        if let k = try? P384.Signing.PrivateKey(derRepresentation: der) { return [NIOSSHPrivateKey(p384Key: k)] }
+        if let k = try? P521.Signing.PrivateKey(derRepresentation: der) { return [NIOSSHPrivateKey(p521Key: k)] }
         throw RemoteError("The ECDSA key couldn't be read.")
     }
 
-    private static func ecdsa(scalar: [UInt8], curve: String) throws -> NIOSSHPrivateKey {
+    private static func ecdsa(scalar: [UInt8], curve: String) throws -> [NIOSSHPrivateKey] {
         var d = Array(scalar.drop { $0 == 0 })
         switch curve {
         case "ecdsa-sha2-nistp256":
             d = [UInt8](repeating: 0, count: max(0, 32 - d.count)) + d
-            return NIOSSHPrivateKey(p256Key: try P256.Signing.PrivateKey(rawRepresentation: d))
+            return [NIOSSHPrivateKey(p256Key: try P256.Signing.PrivateKey(rawRepresentation: d))]
         case "ecdsa-sha2-nistp384":
             d = [UInt8](repeating: 0, count: max(0, 48 - d.count)) + d
-            return NIOSSHPrivateKey(p384Key: try P384.Signing.PrivateKey(rawRepresentation: d))
+            return [NIOSSHPrivateKey(p384Key: try P384.Signing.PrivateKey(rawRepresentation: d))]
         default:
             d = [UInt8](repeating: 0, count: max(0, 66 - d.count)) + d
-            return NIOSSHPrivateKey(p521Key: try P521.Signing.PrivateKey(rawRepresentation: d))
+            return [NIOSSHPrivateKey(p521Key: try P521.Signing.PrivateKey(rawRepresentation: d))]
         }
     }
 
-    /** RSA from PKCS#1, through an OpenSSH-format copy that Citadel reads. */
-    private static func rsa(pkcs1: Data) throws -> NIOSSHPrivateKey {
+    private static func rsa(pkcs1: Data) throws -> [NIOSSHPrivateKey] {
         var top = DER(pkcs1)
         guard var seq = top.sequence() else { throw RemoteError("The RSA key couldn't be read.") }
         _ = seq.integer()
@@ -285,7 +285,12 @@ enum SSHKeys {
         return try rsa(n: n, e: e, d: d, iqmp: iqmp, p: p, q: q)
     }
 
-    private static func rsa(n: [UInt8], e: [UInt8], d: [UInt8], iqmp: [UInt8], p: [UInt8], q: [UInt8]) throws -> NIOSSHPrivateKey {
+    /**
+     * RSA signs with SHA-512, as servers want since 2021. For the ones from
+     * before 2016 that only know SHA-1, Citadel's own kind of key follows,
+     * made from an OpenSSH-format copy.
+     */
+    private static func rsa(n: [UInt8], e: [UInt8], d: [UInt8], iqmp: [UInt8], p: [UInt8], q: [UInt8]) throws -> [NIOSSHPrivateKey] {
         var pub = SSHWriter()
         pub.string(Array("ssh-rsa".utf8))
         pub.mpint(e)
@@ -311,12 +316,13 @@ enum SSHKeys {
         blob.string(pub.bytes)
         blob.string(priv.bytes)
         let text = "-----BEGIN OPENSSH PRIVATE KEY-----\n" + Data(blob.bytes).base64EncodedString() + "\n-----END OPENSSH PRIVATE KEY-----"
-        return NIOSSHPrivateKey(custom: try Insecure.RSA.PrivateKey(sshRsa: text))
+        let modern = try ModernRSA.PrivateKey(n: n, e: e, d: d, p: p, q: q, iqmp: iqmp)
+        return [NIOSSHPrivateKey(custom: modern)] + ((try? Insecure.RSA.PrivateKey(sshRsa: text)).map { [NIOSSHPrivateKey(custom: $0)] } ?? [])
     }
 
     // ------------------------------------------------------------ PuTTY --
 
-    private static func putty(_ text: String) throws -> NIOSSHPrivateKey {
+    private static func putty(_ text: String) throws -> [NIOSSHPrivateKey] {
         let lines = text.split(separator: "\n").map(String.init)
         func field(_ name: String) -> String? { lines.first { $0.hasPrefix(name + ":") }?.after(":").trimmed() }
         guard let type = lines.first?.after(":").trimmed(), !type.isEmpty else {
@@ -339,7 +345,7 @@ enum SSHKeys {
         switch type {
         case "ssh-ed25519":
             guard let raw = priv.string(), raw.count == 32 else { throw RemoteError("The PuTTY key couldn't be read.") }
-            return NIOSSHPrivateKey(ed25519Key: try Curve25519.Signing.PrivateKey(rawRepresentation: raw))
+            return [NIOSSHPrivateKey(ed25519Key: try Curve25519.Signing.PrivateKey(rawRepresentation: raw))]
         case "ssh-rsa":
             guard let e = pub.string(), let n = pub.string(), let d = priv.string(), let p = priv.string(), let q = priv.string(), let iqmp = priv.string() else {
                 throw RemoteError("The PuTTY key couldn't be read.")

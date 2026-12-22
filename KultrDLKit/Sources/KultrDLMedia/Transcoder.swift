@@ -108,11 +108,19 @@ public enum Transcoder {
             if let copied = try? remuxOpus(source, tags: tags, out: out("opus")) { return copied }
         case "mp3":
             let target = out("mp3")
-            let bytes = try Data(contentsOf: source)
-            let skip = ID3.tagSize([UInt8](bytes.prefix(10)))
-            var data = ID3.tag(tags)
-            data.append(bytes.dropFirst(skip))
-            try data.write(to: target)
+            // The new tag, then the audio after the old one, a piece at a time: a mix can be hours long.
+            let input = try FileHandle(forReadingFrom: source)
+            defer { try? input.close() }
+            let skip = ID3.tagSize([UInt8](try input.read(upToCount: 10) ?? Data()))
+            try input.seek(toOffset: UInt64(max(0, skip)))
+            try ID3.tag(tags).write(to: target)
+            let output = try FileHandle(forWritingTo: target)
+            defer { try? output.close() }
+            _ = try output.seekToEnd()
+            while let piece = try input.read(upToCount: 1 << 20), !piece.isEmpty {
+                try Task.checkCancellation()
+                try output.write(contentsOf: piece)
+            }
             return Output(file: target, fileExtension: "mp3")
         default:
             break

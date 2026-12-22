@@ -499,6 +499,7 @@ private struct BackupSettings: View {
     @State private var importing = false
     @State private var document: BackupDocument?
     @State private var confirmHistory = false
+    @State private var withServers = false
 
     var body: some View {
         let graph = AppGraph.shared
@@ -508,10 +509,14 @@ private struct BackupSettings: View {
                     var settings = graph.settings.settings
                     settings.spotifyClientSecret = ""
                     settings.lastFmApiKey = ""
-                    var file = graph.library.snapshot(settings: settings, servers: graph.servers.servers)
+                    if !withServers { settings.destination = nil }
+                    var file = graph.library.snapshot(settings: settings)
                     file.taste = graph.taste.data
                     file.following = graph.follows.forBackup
-                    file.navidrome = graph.navidrome.config.configured ? graph.navidrome.config : nil
+                    if withServers {
+                        file.servers = graph.servers.servers.map(\.withoutLogin)
+                        file.navidrome = graph.navidrome.config.configured ? graph.navidrome.config.withoutLogin : nil
+                    }
                     do {
                         document = BackupDocument(data: try file.encode())
                         exporting = true
@@ -519,9 +524,14 @@ private struct BackupSettings: View {
                         graph.messages.error(describe(error))
                     }
                 }
+                SettingToggle(
+                    "Include servers",
+                    isOn: $withServers,
+                    hint: "Their addresses and folders, and where your Navidrome is. Never usernames, passwords or keys."
+                )
                 Button("Restore a backup") { importing = true }
             } footer: {
-                Text("Favourites, saved tracks, playlists, history, settings, servers and Navidrome (without passwords), artists you follow, blocked artists and your answers to suggestions, as one file — the same format as KultrDL for Android. Restoring adds to what's here; nothing is removed.")
+                Text("Favourites, saved tracks, playlists, history, settings, artists you follow, blocked artists and your answers to suggestions, as one file — the same format as KultrDL for Android. Restoring adds to what's here; nothing is removed.")
             }
             Section {
                 Button("Clear listening history", role: .destructive) { confirmHistory = true }
@@ -530,8 +540,7 @@ private struct BackupSettings: View {
                     graph.messages.show("Recent searches cleared")
                 }
                 Button("Clear the artwork cache") {
-                    URLCache.shared.removeAllCachedResponses()
-                    try? FileManager.default.removeItem(at: Storage.caches.appendingPathComponent("artwork"))
+                    ImageLoader.shared.clear()
                     graph.messages.show("Artwork cache cleared")
                 }
             }
@@ -555,18 +564,25 @@ private struct BackupSettings: View {
                 let servers = graph.servers.restore(file.servers)
                 if let taste = file.taste { graph.taste.restore(taste) }
                 if let following = file.following { graph.follows.restore(following) }
-                if var navidrome = file.navidrome, !graph.navidrome.config.configured, navidrome.configured {
+                if var navidrome = file.navidrome, !graph.navidrome.config.configured, Links.isWeb(navidrome.url) {
                     navidrome.lastSyncAt = 0
+                    // As with the servers: no login left from an earlier install for an address out of a backup.
+                    graph.navidrome.clear()
                     graph.navidrome.update { $0 = navidrome }
                 }
                 if var restored = file.settings {
                     restored.spotifyClientSecret = graph.settings.settings.spotifyClientSecret
                     restored.lastFmApiKey = graph.settings.settings.lastFmApiKey
+                    restored.lastEngineCheck = graph.settings.settings.lastEngineCheck
+                    // Where downloads go stays as it is, unless the backup names a server that is here.
+                    if restored.destination.flatMap({ graph.servers.get($0.serverId) }) == nil {
+                        restored.destination = graph.settings.settings.destination
+                    }
                     graph.settings.replace(restored)
                 }
                 graph.messages.success(
                     "Restored \(Format.count(count, "track")) and \(Format.count(file.playlists.count, "playlist"))"
-                        + (servers > 0 ? "; enter the passwords for \(Format.count(servers, "server")) again" : "")
+                        + (servers > 0 ? "; enter the username and password for \(Format.count(servers, "server")) again" : "")
                 )
             } catch {
                 graph.messages.error(describe(error))

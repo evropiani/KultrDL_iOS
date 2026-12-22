@@ -76,9 +76,11 @@ the same sources, formats and servers, and backups that move between the two.
 - **Block artists.** Their songs, and every song they're featured on, are
   hidden everywhere (search, albums, playlists, library, suggestions) and
   skipped if they come up in the queue.
-- **Backup and restore** of the library, settings, servers and Navidrome
-  (without passwords), blocked artists and your answers to suggestions as one
-  JSON file, in the same format as KultrDL for Android.
+- **Backup and restore** of the library, settings, blocked artists, the
+  artists you follow and your answers to suggestions as one JSON file, in the
+  same format as KultrDL for Android. Servers are left out unless you switch
+  “Include servers” on, and then only their addresses and folders go in,
+  never usernames, passwords or keys.
 
 ## No yt-dlp, no ffmpeg
 
@@ -89,8 +91,8 @@ work natively:
   visionOS, YouTube Create for iOS, the TV players, embedded), with the
   signature and “n” challenges solved in JavaScriptCore by the same solver
   scripts as yt-dlp (yt-dlp/ejs). A stream's first bytes are fetched before
-  it plays; when YouTube refuses them, the next client is asked at once and
-  the one that works is remembered. SoundCloud and Bandcamp are read from
+  it plays; when YouTube refuses them, the next client is asked at once, and
+  when that keeps happening the one that works is asked first. SoundCloud and Bandcamp are read from
   their own pages.
 - **YouTube changes often,** so the client versions and solver scripts
   update themselves from [`engine/youtube.json`](engine/youtube.json) in this

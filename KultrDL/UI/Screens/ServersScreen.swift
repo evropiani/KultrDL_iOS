@@ -272,9 +272,9 @@ struct ServerEditorScreen: View {
         @Bindable var d = draft
         let c = theme.colors
         Form {
-            if draft.original != nil && draft.password.isEmpty && draft.privateKey.isEmpty && !draft.username.isEmpty {
+            if draft.original != nil && draft.password.isEmpty && draft.privateKey.isEmpty && (draft.serverProtocol == .sftp || !draft.username.isEmpty) {
                 Section {
-                    Text("No password or key is saved for this server on this phone (a restored backup has none). Enter it again.")
+                    Text("No password or key is saved for this server on this phone (a restored backup has no sign-in). Enter the username and password again.")
                         .font(.footnote)
                         .foregroundStyle(c.warning)
                 }
@@ -355,7 +355,7 @@ struct ServerEditorScreen: View {
                     Text((d.serverProtocol == .sftp ? "Trusted server key: " : "Trusted certificate: ") + pin)
                         .font(.system(size: 11, design: .monospaced))
                 } else if d.serverProtocol == .sftp {
-                    Text("Keys: OpenSSH, PEM or PuTTY; Ed25519, ECDSA or RSA. Passwords and keys are kept in the iOS Keychain.")
+                    Text("Keys: OpenSSH, PEM or PuTTY; Ed25519, ECDSA or RSA. RSA keys work with servers that run OpenSSH, which most do; an Ed25519 key works everywhere. Passwords and keys are kept in the iOS Keychain.")
                 }
             }
             Section {

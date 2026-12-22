@@ -65,6 +65,11 @@ final class TextTests: XCTestCase {
         XCTAssertEqual(TextTools.splitArtists("A, B & C"), ["A", "B", "C"])
         XCTAssertEqual(TextTools.splitArtists("A feat. B"), ["A", "B"])
         XCTAssertEqual(TextTools.fileName("A/B"), "A_B")
+        // File systems count bytes: these letters take three and four each.
+        XCTAssertEqual(TextTools.fileName(String(repeating: "あ", count: 120)), String(repeating: "あ", count: 66))
+        XCTAssertEqual(TextTools.fileName(String(repeating: "🎵", count: 90)), String(repeating: "🎵", count: 50))
+        XCTAssertEqual(TextTools.fileName("ab .cd", max: 4), "ab")
+        XCTAssertEqual(TextTools.fileName("..."), "track")
         XCTAssertEqual(TextTools.unescapeHtml("Tom &amp; Jerry &#39;s &#x263A;"), "Tom & Jerry 's ☺")
     }
 
@@ -504,6 +509,51 @@ final class MediaFileTests: XCTestCase {
         XCTAssertEqual([UInt8](audio.packets[0].data), [0xFC, 0x01, 0x02])
         XCTAssertEqual(audio.packets[1].timeNs, 20 * 1_000_000)
         XCTAssertEqual(audio.codecPrivate.count, head.count)
+    }
+
+    /** A damaged file is an error, or read as far as it goes; it never brings the app down. */
+    func testDamagedWebM() throws {
+        func el(_ id: [UInt8], _ body: [UInt8]) -> [UInt8] { id + [0x80 | UInt8(body.count)] + body }
+        let ff8 = [UInt8](repeating: 0xFF, count: 8)
+        var entry: [UInt8] = el([0xD7], [1]) + el([0x83], [2]) + el([0x86], Array("A_OPUS".utf8))
+        entry += el([0x56, 0xAA], ff8)
+        entry += el([0xE1], el([0x9F], ff8) + el([0xB5], ff8))
+        let endlessNumber: [UInt8] = [0x7F, 0xF0, 0, 0, 0, 0, 0, 0]
+        let info: [UInt8] = el([0x15, 0x49, 0xA9, 0x66], el([0x2A, 0xD7, 0xB1], ff8) + el([0x44, 0x89], endlessNumber))
+        let tracks: [UInt8] = el([0x16, 0x54, 0xAE, 0x6B], el([0xAE], entry))
+        let times: [UInt8] = el([0xE7], ff8) + el([0x75, 0xA2], [UInt8](repeating: 0x7F, count: 12))
+        let good: [UInt8] = el([0xA3], [0x81, 0x00, 0x00, 0x80, 0xFC, 0x01])
+        let blocks: [[UInt8]] = [
+            el([0xA3], []), el([0xA3], [0x81]), el([0xA3], [0x81, 0, 0, 0x06]),
+            // EBML lacing whose sizes add up past anything there is.
+            el([0xA3], [0x81, 0, 0, 0x06, 0xFF, 0x01, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFE, 0x01, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFE]),
+            // Xiph lacing that asks for more than the block holds.
+            el([0xA3], [0x81, 0, 0, 0x02, 0x05, 0xFF, 0xFF, 0xFF]),
+        ]
+        // An element that says it is longer than any file.
+        let endless: [UInt8] = [0xEC, 0x01, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFE, 0x00]
+        var file: [UInt8] = [0x18, 0x53, 0x80, 0x67, 0x01, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF]
+        let cluster: [UInt8] = [0x1F, 0x43, 0xB6, 0x75, 0xFF]
+        for part in [info, tracks, cluster, el([0xE7], [0x01]), good] + blocks + [times, good, endless] { file += part }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("kdl-damaged.webm")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try Data(file).write(to: url)
+        let audio = try WebMAudio.read(url)
+        XCTAssertEqual(audio.packets.first.map { [UInt8]($0.data) }, [0xFC, 0x01])
+        XCTAssertNil(audio.durationNs)
+        XCTAssertEqual(audio.sampleRate, 48000)
+        XCTAssertLessThanOrEqual(audio.channels, 255)
+        // Cut off or with a byte changed at any place.
+        for i in file.indices {
+            try Data(file[..<i]).write(to: url)
+            _ = try? WebMAudio.read(url)
+            for value: UInt8 in [0x00, 0x7F, 0xFF] {
+                var broken = file
+                broken[i] = value
+                try Data(broken).write(to: url)
+                _ = try? WebMAudio.read(url)
+            }
+        }
     }
 }
 

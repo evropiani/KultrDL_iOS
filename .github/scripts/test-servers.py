@@ -5,12 +5,14 @@ FTP on 2121, explicit FTPS on 2122, implicit FTPS on 2123 (self-signed
 certificate) and SFTP on 2222, all with the user "kultr" / "secret". SFTP
 also accepts the client keys written to $KULTRDL_TEST_KEYS (default
 /tmp/kultrdl-test-keys) in the formats people bring: OpenSSH with and
-without a passphrase, PEM (PKCS#1 / SEC1) and PKCS#8.
+without a passphrase, PEM (PKCS#1 / SEC1) and PKCS#8. The Mac's own OpenSSH takes the
+same keys on 2223, for the user running this script.
 """
 
 import asyncio
 import logging
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -61,7 +63,36 @@ def make_keys():
             public.append(key.export_public_key().decode().strip())
         except Exception as error:  # A missing key skips its check; the servers still start.
             log(f"key {name}: not written ({error})")
-    return asyncssh.import_authorized_keys("\n".join(public) + "\n")
+    return "\n".join(public) + "\n"
+
+
+def openssh_server(directory, public):
+    """The system's sshd, as the current user: keys only, SFTP only."""
+    root = os.path.join(directory, "openssh-root")
+    os.makedirs(root, exist_ok=True)
+    keys = os.path.join(directory, "authorized_keys")
+    with open(keys, "w") as out:
+        out.write(public)
+    host_key = os.path.join(directory, "host_key")
+    subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", host_key], check=True)
+    config = os.path.join(directory, "sshd_config")
+    with open(config, "w") as out:
+        out.write(f"""
+Port 2223
+ListenAddress 127.0.0.1
+HostKey {host_key}
+PidFile none
+AuthorizedKeysFile {keys}
+StrictModes no
+UsePAM no
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+LogLevel VERBOSE
+Subsystem sftp internal-sftp -d {root}
+""")
+    sshd = shutil.which("sshd") or "/usr/sbin/sshd"
+    subprocess.Popen([sshd, "-D", "-e", "-f", config], stdout=sys.stdout, stderr=subprocess.STDOUT)
+    log("OpenSSH 2223")
 
 
 def make_certificate(directory):
@@ -135,7 +166,7 @@ async def sftp_server(authorized):
     await asyncssh.listen(
         "127.0.0.1", 2222,
         server_host_keys=[host_key],
-        authorized_client_keys=authorized,
+        authorized_client_keys=asyncssh.import_authorized_keys(authorized),
         server_factory=SSHServer,
         sftp_factory=lambda chan: asyncssh.SFTPServer(chan, chroot=ROOT),
         allow_scp=False,
@@ -152,6 +183,10 @@ def main():
     authorized = make_keys()
     pem = make_certificate(work)
     threading.Thread(target=ftp_servers, args=(pem,), daemon=True).start()
+    try:
+        openssh_server(work, authorized)
+    except Exception as error:  # The other servers still start.
+        log(f"OpenSSH: not started ({error})")
     try:
         asyncio.run(sftp_server(authorized))
     except KeyboardInterrupt:

@@ -5,7 +5,8 @@ import SwiftUI
 
 /**
  * The library and settings as one JSON file: favourites, saved tracks,
- * listening history, playlists and saved servers (without their secrets).
+ * listening history and playlists, and the servers only when asked (their
+ * addresses and folders, never how to sign in).
  * The same format as KultrDL for Android, so a backup moves between them.
  * Downloaded files are not part of it.
  */
@@ -16,13 +17,13 @@ struct BackupFile: Codable {
     var settings: Settings?
     var tracks: [BackupTrack] = []
     var playlists: [BackupPlaylist] = []
-    /** Saved servers, without passwords or keys. */
+    /** Saved servers, without usernames, passwords or keys; empty unless asked for. */
     var servers: [SavedServer] = []
     /** Blocked artists and answers to suggestions. */
     var taste: TasteData?
     /** The artists followed. */
     var following: [FollowedArtist]?
-    /** The Navidrome connection, without its password. */
+    /** Where Navidrome is, without the login; nil unless asked for. */
     var navidrome: NavidromeConfig?
 
     init() {}

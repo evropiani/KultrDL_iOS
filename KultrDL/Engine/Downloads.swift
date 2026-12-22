@@ -91,6 +91,12 @@ final class NetworkMonitor {
 @Observable
 final class Downloads {
     static let backgroundTaskId = "app.kultr.dl.downloads"
+    private static let file = "downloads.json"
+
+    /** The tracks the saved queue is about, which the library has to keep for it. */
+    static func savedTrackIds() -> Set<String> {
+        Set((Storage.load([DownloadJob].self, file) ?? []).map(\.trackId))
+    }
 
     private(set) var jobs: [DownloadJob] = []
     private(set) var live: DownloadProgress?
@@ -98,6 +104,8 @@ final class Downloads {
 
     @ObservationIgnored private unowned let graph: AppGraph
     @ObservationIgnored private var runner: Task<Void, Never>?
+    /** Asked to start while the runner iOS stopped was still winding down. */
+    @ObservationIgnored private var startAgain = false
     @ObservationIgnored private var current: (trackId: String, task: Task<String?, Error>)?
     @ObservationIgnored private var backgroundTask: UIBackgroundTaskIdentifier = .invalid
     @ObservationIgnored private var processingTask: BGProcessingTask?
@@ -108,11 +116,11 @@ final class Downloads {
 
     init(graph: AppGraph) {
         self.graph = graph
-        jobs = Storage.load([DownloadJob].self, "downloads.json") ?? []
+        jobs = Storage.load([DownloadJob].self, Self.file) ?? []
     }
 
     private func save() {
-        Storage.save(jobs, "downloads.json")
+        Storage.save(jobs, Self.file)
     }
 
     var active: [DownloadJob] { jobs.filter { $0.isActive } }
@@ -203,10 +211,10 @@ final class Downloads {
         save()
     }
 
-    /** At launch: a job cut off when the app stopped goes back in the queue. */
+    /** At launch, or woken by iOS: a job cut off when the app stopped goes back in the queue. The one being worked on stays. */
     func recover() {
         var changed = false
-        for index in jobs.indices where jobs[index].state == .running {
+        for index in jobs.indices where jobs[index].state == .running && jobs[index].trackId != current?.trackId {
             jobs[index].state = .queued
             jobs[index].message = nil
             changed = true
@@ -218,11 +226,19 @@ final class Downloads {
     // ------------------------------------------------------------- running --
 
     func start() {
-        guard runner == nil else { return }
+        if let runner {
+            if runner.isCancelled { startAgain = true }
+            return
+        }
         guard jobs.contains(where: { $0.state == .queued }) else { return }
         runner = Task { [weak self] in
             await self?.runQueue()
-            self?.runner = nil
+            guard let self else { return }
+            self.runner = nil
+            if self.startAgain {
+                self.startAgain = false
+                self.start()
+            }
         }
     }
 
@@ -239,6 +255,11 @@ final class Downloads {
         while let job = jobs.first(where: { $0.state == .queued }) {
             if blocked() {
                 waitingForNetwork = true
+                // Nothing to do with the time iOS gave: hand it back, and ask again.
+                if processingTask != nil {
+                    scheduleProcessing()
+                    finishProcessing(false)
+                }
                 return
             }
             waitingForNetwork = false
@@ -288,9 +309,13 @@ final class Downloads {
         finishedAll()
     }
 
-    private func finishedAll() {
-        processingTask?.setTaskCompleted(success: true)
+    private func finishProcessing(_ success: Bool) {
+        processingTask?.setTaskCompleted(success: success)
         processingTask = nil
+    }
+
+    private func finishedAll() {
+        finishProcessing(true)
         // Have Navidrome look for what reached its music folder.
         let sent = sentTo
         sentTo = []
@@ -356,9 +381,7 @@ final class Downloads {
                 fetched = try await downloader.download(stream, into: dir) { [weak self] fraction in
                     self?.report(id, 0.02 + fraction * 0.6, stage)
                 }
-                if let client = stream.client, !tried.isEmpty, client != graph.settings.settings.youtubeClient {
-                    graph.settings.update { $0.youtubeClient = client }
-                }
+                graph.resolver.worked(stream.client, for: id, after: tried)
             } catch let refused as StreamForbidden {
                 guard let client = stream.client else { throw refused }
                 tried.insert(client)
@@ -371,9 +394,9 @@ final class Downloads {
         guard let fetched else { throw KultrError("Nothing was downloaded.") }
 
         var cover: Data?
-        if settings.embedArtwork, let art = track.artworkUrl {
+        if settings.embedArtwork, let art = track.artworkUrl.flatMap(URL.init(string:)) {
             report(id, 0.63, "Fetching the cover…")
-            if let data = try? await graph.http.getData(art) { cover = CoverArt.squareJPEG(data) }
+            if let data = await ImageLoader.shared.data(art) { cover = CoverArt.squareJPEG(data) }
         }
         let stage = "Converting to \(preset.label)…"
         report(id, 0.64, stage)
@@ -479,11 +502,11 @@ final class Downloads {
         processingTask = task
         task.expirationHandler = { [weak self] in
             Task { @MainActor in
-                self?.current?.task.cancel()
-                self?.runner?.cancel()
-                self?.scheduleProcessing()
-                task.setTaskCompleted(success: false)
-                self?.processingTask = nil
+                guard let self, self.processingTask === task else { return }
+                self.current?.task.cancel()
+                self.runner?.cancel()
+                self.scheduleProcessing()
+                self.finishProcessing(false)
             }
         }
         recover()

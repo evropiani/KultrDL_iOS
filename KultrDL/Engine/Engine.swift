@@ -96,7 +96,8 @@ final class Engine {
             notes.append("clients \(remote.version) (\(remote.updated))")
         }
         if let version = remote.solverVersion, Self.newer(version, than: solverVersion),
-           let libUrl = remote.solverLibUrl, let coreUrl = remote.solverCoreUrl {
+           let libUrl = remote.solverLibUrl, let coreUrl = remote.solverCoreUrl,
+           libUrl.hasPrefix("https://"), coreUrl.hasPrefix("https://") {
             let lib = try await http.get(libUrl)
             let core = try await http.get(coreUrl)
             guard lib.count > 1000, core.count > 1000 else { throw KultrError("The new solver scripts look broken.") }

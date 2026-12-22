@@ -110,7 +110,7 @@ public enum MP4Header {
             } else if size == 0 {
                 size = end - at
             }
-            guard size >= header else { break }
+            guard size >= header, size <= Int.max - at else { break }
             let type = String(decoding: b[(at + 4)..<(at + 8)], as: UTF8.self)
             out.append(Box(type: type, body: at + header, end: at + size))
             at += size

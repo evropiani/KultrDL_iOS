@@ -50,10 +50,9 @@ final class Credentials: NIOSSHClientUserAuthenticationDelegate, @unchecked Send
     private var offers: [NIOSSHUserAuthenticationOffer.Offer]
     private let lock = NSLock()
 
-    init(username: String, key: NIOSSHPrivateKey?, password: String) {
+    init(username: String, keys: [NIOSSHPrivateKey], password: String) {
         self.username = username
-        var list: [NIOSSHUserAuthenticationOffer.Offer] = []
-        if let key { list.append(.privateKey(.init(privateKey: key))) }
+        var list: [NIOSSHUserAuthenticationOffer.Offer] = keys.map { .privateKey(.init(privateKey: $0)) }
         if !password.isEmpty { list.append(.password(.init(password: password))) }
         offers = list
     }
@@ -85,6 +84,8 @@ final class SFTPSession: RemoteSession, @unchecked Sendable {
     let newPin: String?
     private let client: SSHClient
     private let sftp: SFTPClient
+    /** Whether this server renames files for us (see canRename); nil until the first upload. */
+    private var renames: Bool?
 
     private init(client: SSHClient, sftp: SFTPClient, home: String, newPin: String?) {
         self.client = client
@@ -94,12 +95,12 @@ final class SFTPSession: RemoteSession, @unchecked Sendable {
     }
 
     static func open(_ c: Connection) async throws -> SFTPSession {
-        let key: NIOSSHPrivateKey?
+        let keys: [NIOSSHPrivateKey]
         if c.privateKey.trimmed().isEmpty {
-            key = nil
+            keys = []
         } else {
             do {
-                key = try SSHKeys.parse(c.privateKey, passphrase: c.passphrase)
+                keys = try SSHKeys.parse(c.privateKey, passphrase: c.passphrase)
             } catch let error as RemoteError {
                 throw error
             } catch {
@@ -107,7 +108,7 @@ final class SFTPSession: RemoteSession, @unchecked Sendable {
             }
         }
         let hostKeys = PinnedHostKey(pin: c.pin)
-        let auth = SSHAuthenticationMethod.custom(Credentials(username: c.username, key: key, password: c.password))
+        let auth = SSHAuthenticationMethod.custom(Credentials(username: c.username, keys: keys, password: c.password))
         let client: SSHClient
         do {
             client = try await SSHClient.connect(
@@ -210,9 +211,51 @@ final class SFTPSession: RemoteSession, @unchecked Sendable {
     }
 
     func upload(_ file: URL, to path: String, progress: @escaping @Sendable (Int64) -> Void) async throws {
-        // Straight to the final name: Citadel's RENAME carries a field only SFTP v5 has, which
-        // v3 servers (most of them) turn down, so there is no writing to ".part" and renaming.
         let target = RemotePath.resolve(home, path)
+        let partial = target + ".part"
+        if await canRename(in: RemotePath.parent(target)) {
+            do {
+                try await send(file, to: partial, progress)
+                try await swapIn(
+                    partial, target,
+                    rename: { from, to in try await self.guarded("rename", target) { try await self.sftp.rename(at: from, to: to) } },
+                    exists: { try await self.exists($0) },
+                    delete: { try await self.sftp.remove(at: $0) }
+                )
+            } catch {
+                try? await sftp.remove(at: partial)
+                throw error
+            }
+            return
+        }
+        guard try await exists(target) else {
+            do {
+                try await send(file, to: target, progress)
+            } catch {
+                // Don't leave half a file behind.
+                try? await sftp.remove(at: target)
+                throw error
+            }
+            return
+        }
+        // This server can't rename, so the old file has to be written over. A
+        // whole copy of the new one waits beside it until that has worked.
+        do {
+            try await send(file, to: partial, progress)
+        } catch {
+            try? await sftp.remove(at: partial)
+            throw error
+        }
+        do {
+            try await send(file, to: target) { _ in }
+        } catch {
+            throw RemoteError("The upload broke off while “\(RemotePath.name(target))” was being replaced. The new file is complete on the server as “\(RemotePath.name(partial))”.")
+        }
+        try? await sftp.remove(at: partial)
+    }
+
+    /** Writes the whole file at [target] and checks that all of it arrived. */
+    private func send(_ file: URL, to target: String, _ progress: @escaping @Sendable (Int64) -> Void) async throws {
         let input = try FileHandle(forReadingFrom: file)
         defer { try? input.close() }
         let remote = try await guarded("write", target) {
@@ -230,10 +273,35 @@ final class SFTPSession: RemoteSession, @unchecked Sendable {
             try await remote.close()
         } catch {
             try? await remote.close()
-            // Don't leave half a file behind.
-            try? await sftp.remove(at: target)
             throw error
         }
+        try checkComplete(sent: Int64(offset), there: (try? await sftp.getAttributes(at: target))?.size.map { Int64($0) })
+    }
+
+    private func exists(_ path: String) async throws -> Bool {
+        do {
+            _ = try await sftp.getAttributes(at: path)
+            return true
+        } catch let SFTPError.errorStatus(status) where status.errorCode == .noSuchFile {
+            return false
+        }
+    }
+
+    /**
+     * Citadel's RENAME ends with a field only SFTP v5 has. OpenSSH skips it,
+     * other v3 servers turn the request down, so an empty file finds out once
+     * per connection, before any music is sent.
+     */
+    private func canRename(in folder: String) async -> Bool {
+        if let renames { return renames }
+        let first = RemotePath.join(folder, ".kultrdl-\(UUID().uuidString.prefix(8))")
+        let second = first + "-renamed"
+        guard let file = try? await sftp.openFile(filePath: first, flags: [.write, .create, .truncate]) else { return false }
+        try? await file.close()
+        let worked = (try? await sftp.rename(at: first, to: second)) != nil
+        try? await sftp.remove(at: worked ? second : first)
+        renames = worked
+        return worked
     }
 
     func delete(_ path: String) async throws {
@@ -255,18 +323,18 @@ public enum Remote {
      * passphrase is wrong.
      */
     public static func checkKey(_ text: String, passphrase: String) throws -> String {
-        let key: NIOSSHPrivateKey
+        let keys: [NIOSSHPrivateKey]
         do {
-            key = try SSHKeys.parse(text, passphrase: passphrase)
+            keys = try SSHKeys.parse(text, passphrase: passphrase)
         } catch let error as RemoteError {
             throw error
         } catch {
             throw RemoteError("The private key couldn't be read\(passphrase.isEmpty ? " (does it need a passphrase?)" : " — check the passphrase") (\(error)).")
         }
-        let type = String(openSSHPublicKey: key.publicKey).before(" ")
+        let type = keys.first.map { String(openSSHPublicKey: $0.publicKey).before(" ") } ?? ""
         switch type {
         case "ssh-ed25519": return "Ed25519"
-        case "ssh-rsa": return "RSA"
+        case "ssh-rsa", ModernRSA.algorithm: return "RSA"
         default: return type.hasPrefix("ecdsa") ? "ECDSA " + type.afterLast("-").uppercased() : type
         }
     }

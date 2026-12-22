@@ -409,7 +409,8 @@ install, update or refresh apps.
   little differently, so SideStore may add a second KultrDL instead of updating
   the one Sideloadly or Impactor put there. Your data stays in the old one,
   so before you delete it, back up your library in KultrDL (Settings →
-  Backup and reset) and restore it in the new one. Save downloads you want to
+  Backup and reset, with **Include servers** on if you have any) and restore
+  it in the new one. Save downloads you want to
   keep from the Files app first.
 - **Handy:** SideInstaller's **Tools** tab lists the apps on the phone signed
   with your Apple ID, and when each one expires.
@@ -469,8 +470,9 @@ week. Delete a sideloaded app you no longer use, or wait a few days.
 - A server at home (for example `192.168.1.20`) only works while the iPhone
   is on your home Wi-Fi, and only when KultrDL may *find devices on your
   local network* (Settings → Privacy & Security → Local Network → KultrDL).
-- For SFTP with an RSA key, the server must still accept `ssh-rsa`
-  signatures; Ed25519 and ECDSA keys work everywhere.
+- For SFTP, RSA keys work with servers that run OpenSSH (most do) and with
+  old ones that still accept `ssh-rsa` signatures; Ed25519 and ECDSA keys
+  work everywhere.
 
 ### YouTube refuses songs, or everything fails to play
 - Settings → Engine → **Check for updates now**, then **Test YouTube**. The

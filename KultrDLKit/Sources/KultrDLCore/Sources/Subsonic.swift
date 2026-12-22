@@ -10,6 +10,12 @@ public final class Subsonic: @unchecked Sendable {
     public static let apiVersion = "1.16.1"
     public static let client = "KultrDL"
     private static let maxSongs = 200_000
+    private static let idPrefix = "navidrome:"
+    private static let coverPath = "/rest/getCoverArt"
+    /** Stands in for the server's address in backups; ".invalid" never leads anywhere. */
+    private static let nowhere = "http://navidrome.invalid"
+    /** The login as it stands in an address: user, token, salt, password, API key. */
+    private static let login: Set<String> = ["u", "t", "s", "p", "apiKey"]
 
     public struct Server: Sendable, Equatable {
         public var url: String
@@ -74,10 +80,13 @@ public final class Subsonic: @unchecked Sendable {
 
     private let http: Http
     public let server: Server
+    /** The server's address in parts, to compare with a request's. */
+    private let address: URLComponents?
 
     public init(http: Http, server: Server) {
         self.http = http
         self.server = server
+        address = URLComponents(string: server.base)
     }
 
     public func ping() async throws -> Info {
@@ -135,13 +144,18 @@ public final class Subsonic: @unchecked Sendable {
     /** Where a song streams from, without the login; [authenticate] adds it when the request is made. */
     public func streamUrl(_ songId: String) -> String { "\(server.base)/rest/stream?id=\(songId.urlQueryEncoded)" }
 
+    /** The song's original file, without the login. */
+    public func downloadUrl(_ songId: String) -> String { "\(server.base)/rest/download?id=\(songId.urlQueryEncoded)" }
+
     public func coverUrl(_ coverArt: String, size: Int = 600) -> String {
         "\(server.base)/rest/getCoverArt?id=\(coverArt.urlQueryEncoded)&size=\(size)"
     }
 
     /** [url] with the login added (a fresh salt and token each time), for a request to this server. */
-    public func authenticate(_ url: String) -> String {
-        url + (url.contains("?") ? "&" : "?") + Self.query(authParams())
+    public func authenticate(_ url: String) throws -> String {
+        // The login works like the password for as long as that stays the same: never hand it to another server.
+        guard owns(url) else { throw SubsonicError(code: nil, message: "That address isn't on the Navidrome server you're signed in to.") }
+        return url + (url.contains("?") ? "&" : "?") + Self.query(authParams())
     }
 
     public func authParams() -> [(String, String)] {
@@ -149,11 +163,39 @@ public final class Subsonic: @unchecked Sendable {
         return [("u", server.username), ("t", Self.md5(server.password + salt)), ("s", salt), ("v", Self.apiVersion), ("c", Self.client), ("f", "json")]
     }
 
-    public func owns(_ url: String) -> Bool { url.hasPrefix(server.base + "/rest/") }
+    /** Whether [url] is on this server: the same scheme, host and port, and under its "/rest/". */
+    public func owns(_ url: String) -> Bool {
+        guard let a = address, let u = URLComponents(string: url), let host = Self.host(u) else { return false }
+        return u.scheme?.lowercased() == a.scheme?.lowercased() && host == Self.host(a) && Self.port(u) == Self.port(a)
+            && u.percentEncodedPath.hasPrefix(a.percentEncodedPath + "/rest/")
+    }
+
+    private static func host(_ c: URLComponents) -> String? {
+        guard let host = c.host?.lowercased(), !host.isEmpty else { return nil }
+        return host
+    }
+
+    private static func port(_ c: URLComponents) -> Int? { c.port ?? ["http": 80, "https": 443][c.scheme?.lowercased() ?? ""] }
+
+    /**
+     * What to ask for instead of [url], with the login: the same address when
+     * it's on this server, and this server's own cover when it's a cover
+     * saved under an earlier address (or in a backup, which has none). Nil
+     * for everything else, and for an address that carries a login already.
+     */
+    public func signed(_ url: String) -> String? {
+        guard let c = URLComponents(string: url) else { return nil }
+        let items = c.queryItems ?? []
+        if items.contains(where: { Self.login.contains($0.name) }) { return nil }
+        if owns(url) { return try? authenticate(url) }
+        guard c.path.hasSuffix(Self.coverPath), let id = items.first(where: { $0.name == "id" })?.value, !id.isEmpty else { return nil }
+        let size = Int(items.first(where: { $0.name == "size" })?.value ?? "")
+        return try? authenticate(coverUrl(id, size: size ?? 600))
+    }
 
     public func toTrack(_ song: Song) -> Track {
         Track(
-            id: "navidrome:\(song.id)",
+            id: Self.idPrefix + song.id,
             source: .navidrome,
             title: song.title,
             artist: song.artist,
@@ -190,6 +232,27 @@ public final class Subsonic: @unchecked Sendable {
 
     // ------------------------------------------------------------ parsing --
 
+    /** The server's id of a Navidrome [track], from the track's own. */
+    public static func songId(_ track: Track) -> String? {
+        guard track.source == .navidrome, track.id.hasPrefix(idPrefix), track.id.count > idPrefix.count else { return nil }
+        return String(track.id.dropFirst(idPrefix.count))
+    }
+
+    /** [url] without which server it is on, for a backup: "/rest/…" with the song's or cover's id stays. */
+    public static func withoutServer(_ url: String?) -> String? {
+        guard let c = url.flatMap({ URLComponents(string: $0) }) else { return nil }
+        let path = c.percentEncodedPath
+        guard let at = path.range(of: "/rest/"), let id = c.queryItems?.first(where: { $0.name == "id" })?.value else { return nil }
+        var out = "\(nowhere)\(path[at.lowerBound...])?id=\(id.urlQueryEncoded)"
+        if let text = c.queryItems?.first(where: { $0.name == "size" })?.value, let size = Int(text) { out += "&size=\(size)" }
+        return out
+    }
+
+    /** Whether [url] is a cover on a Navidrome server, whichever that is. */
+    public static func isCover(_ url: String?) -> Bool {
+        url.flatMap { URLComponents(string: $0) }?.path.hasSuffix(coverPath) == true
+    }
+
     private static let appPart = Rx(#"/app(/.*)?$"#)
     private static let restPart = Rx(#"/rest(/.*)?$"#)
 
@@ -197,7 +260,9 @@ public final class Subsonic: @unchecked Sendable {
     public static func baseUrl(_ url: String) -> String {
         var u = url.trimmed()
         while u.hasSuffix("/") { u.removeLast() }
-        if !u.hasPrefix("http://") && !u.hasPrefix("https://") { u = "http://" + u }
+        // A phone's keyboard may well start it with a capital.
+        let start = u.lowercased()
+        if !start.hasPrefix("http://") && !start.hasPrefix("https://") { u = "http://" + u }
         u = restPart.replace(appPart.replace(u, with: ""), with: "")
         while u.hasSuffix("/") { u.removeLast() }
         return u

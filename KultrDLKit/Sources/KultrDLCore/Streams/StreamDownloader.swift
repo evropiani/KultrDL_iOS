@@ -237,8 +237,8 @@ public final class StreamDownloader: @unchecked Sendable {
 /** Takes the audio track out of an MPEG transport stream (AAC as ADTS, or MP3). */
 public enum TSDemuxer {
     public static func extractAudio(from file: URL) throws -> (Data, String) {
-        let data = try Data(contentsOf: file, options: .mappedIfSafe)
-        let bytes = [UInt8](data)
+        // Read from the disk as it goes, not into memory first.
+        let bytes = try Data(contentsOf: file, options: .mappedIfSafe)
         var pmtPid: Int?
         var audioPid: Int?
         var kind = "aac"

@@ -127,10 +127,12 @@ final class LibraryStore {
     private(set) var version = 0
 
     @ObservationIgnored private var saveTask: Task<Void, Never>?
+    @ObservationIgnored private var lastSearch = Date.distantPast
 
     init() {
         if let file = Storage.load(LibraryFile.self, "library.json") {
-            let kept = Set(file.playlists.flatMap { $0.trackIds })
+            // What is in a playlist or in the download queue stays, whatever else was done with it.
+            let kept = Set(file.playlists.flatMap { $0.trackIds }).union(Downloads.savedTrackIds())
             for stored in file.tracks where Self.worthKeeping(stored) || kept.contains(stored.id) {
                 tracks[stored.id] = stored
             }
@@ -341,9 +343,18 @@ final class LibraryStore {
 
     // ----------------------------------------------------------- searches --
 
+    /**
+     * Results show while the user is still typing, so a pause on the way to
+     * "daft punk" searches for "daft p" too. Only the last of such a run is kept.
+     */
     func rememberSearch(_ query: String) {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard q.count >= 2 else { return }
+        if let last = recentSearches.first?.lowercased(), Date().timeIntervalSince(lastSearch) < 60,
+           q.lowercased().hasPrefix(last) || last.hasPrefix(q.lowercased()) {
+            recentSearches.removeFirst()
+        }
+        lastSearch = Date()
         recentSearches.removeAll { $0.caseInsensitiveCompare(q) == .orderedSame }
         recentSearches.insert(q, at: 0)
         if recentSearches.count > 12 { recentSearches.removeLast(recentSearches.count - 12) }
@@ -362,36 +373,40 @@ final class LibraryStore {
 
     // ------------------------------------------------------------- backup --
 
-    func snapshot(settings: Settings?, servers: [SavedServer]) -> BackupFile {
+    /** The library as a backup, without saying where the user's Navidrome is (see BackupLinks). */
+    func snapshot(settings: Settings?) -> BackupFile {
         let inPlaylists = Set(playlists.flatMap { $0.trackIds })
         let keep = tracks.values.filter { $0.favorite || $0.saved || $0.playCount > 0 || $0.matchedUrl != nil || inPlaylists.contains($0.id) }
         var file = BackupFile()
         file.settings = settings
         file.tracks = keep.map {
-            BackupTrack(track: $0.track, favorite: $0.favorite, favoritedAt: $0.favoritedAt, saved: $0.saved, savedAt: $0.savedAt, playCount: $0.playCount, lastPlayedAt: $0.lastPlayedAt, matchedUrl: $0.matchedUrl)
+            BackupTrack(track: BackupLinks.outgoing($0.track), favorite: $0.favorite, favoritedAt: $0.favoritedAt, saved: $0.saved, savedAt: $0.savedAt, playCount: $0.playCount, lastPlayedAt: $0.lastPlayedAt, matchedUrl: $0.matchedUrl)
         }
-        file.playlists = playlists.map { BackupPlaylist(name: $0.name, trackIds: $0.trackIds, sourceUrl: $0.sourceUrl, artworkUrl: $0.artworkUrl) }
-        file.servers = servers
+        file.playlists = playlists.map { BackupPlaylist(name: $0.name, trackIds: $0.trackIds, sourceUrl: $0.sourceUrl, artworkUrl: BackupLinks.outgoingCover($0.artworkUrl)) }
         return file
     }
 
-    /** Merge a backup in: nothing already here is lost, and playlists are added alongside. */
+    /**
+     * Merge a backup in: nothing already here is lost, and playlists are
+     * added alongside. Its links are checked first (see BackupLinks).
+     */
     func restore(_ file: BackupFile) -> Int {
         for b in file.tracks {
-            var t = tracks[b.track.id] ?? StoredTrack(b.track)
-            t.refresh(b.track)
+            let track = BackupLinks.incoming(b.track)
+            var t = tracks[track.id] ?? StoredTrack(track)
+            t.refresh(track)
             t.favorite = t.favorite || b.favorite
             t.favoritedAt = t.favoritedAt ?? b.favoritedAt
             t.saved = t.saved || b.saved
             t.savedAt = t.savedAt ?? b.savedAt
             t.playCount = max(t.playCount, b.playCount)
             t.lastPlayedAt = [t.lastPlayedAt, b.lastPlayedAt].compactMap { $0 }.max()
-            t.matchedUrl = t.matchedUrl ?? b.matchedUrl
-            tracks[b.track.id] = t
+            t.matchedUrl = t.matchedUrl ?? BackupLinks.web(b.matchedUrl)
+            tracks[track.id] = t
         }
         let known = Set(tracks.keys)
         for p in file.playlists {
-            playlists.append(Playlist(name: p.name, trackIds: p.trackIds.filter { known.contains($0) }, sourceUrl: p.sourceUrl, artworkUrl: p.artworkUrl))
+            playlists.append(Playlist(name: p.name, trackIds: p.trackIds.filter { known.contains($0) }, sourceUrl: p.sourceUrl, artworkUrl: BackupLinks.cover(p.artworkUrl)))
         }
         changed()
         return file.tracks.count

@@ -72,7 +72,7 @@ public final class Http: @unchecked Sendable {
     }
 
     public func request(_ url: String, method: String, headers: [String: String]) throws -> URLRequest {
-        guard let u = URL(string: url) else { throw KultrError("Bad address: \(url)") }
+        guard let u = URL(string: url) else { throw KultrError("Bad address: \(url.prefix { $0 != "?" })") }
         var req = URLRequest(url: u)
         req.httpMethod = method
         req.setValue(Self.browserUserAgent, forHTTPHeaderField: "User-Agent")

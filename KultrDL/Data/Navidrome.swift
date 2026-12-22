@@ -31,6 +31,16 @@ struct NavidromeConfig: Codable, Hashable {
 
     init() {}
 
+    /** For a backup: the address and what it's used for, never how to sign in, the usernames included. */
+    var withoutLogin: NavidromeConfig {
+        var copy = NavidromeConfig()
+        copy.url = url
+        copy.useHistory = useHistory
+        copy.destination = destination
+        copy.rescan = rescan
+        return copy
+    }
+
     var configured: Bool {
         !url.trimmingCharacters(in: .whitespaces).isEmpty && !username.trimmingCharacters(in: .whitespaces).isEmpty
     }

@@ -302,7 +302,15 @@ final class FTPSession: RemoteSession, @unchecked Sendable {
         let start = try await command(line)
         guard (100..<200).contains(start.code) else { throw fail(action, path, start) }
         if tls { data.secure() }
-        try await body(data)
+        do {
+            try await body(data)
+        } catch {
+            data.close()
+            // The server still answers a transfer that was broken off. Unread,
+            // that answer would be taken for the next command's.
+            _ = await Task.detached { [control] in try? await Self.reply(control) }.value
+            throw error
+        }
         data.task.closeWrite()
         // Over TLS a half-close doesn't reach the server, which then waits for more data
         // before it says "226": the whole connection has to go.
@@ -379,20 +387,45 @@ final class FTPSession: RemoteSession, @unchecked Sendable {
         let input = try FileHandle(forReadingFrom: file)
         defer { try? input.close() }
         var sent: Int64 = 0
-        try await transfer("STOR \(partial)", action: "write", path: target) { data in
-            while true {
-                try Task.checkCancellation()
-                guard let chunk = try input.read(upToCount: 256 * 1024), !chunk.isEmpty else { break }
-                try await data.write(chunk)
-                sent += Int64(chunk.count)
-                progress(sent)
+        do {
+            try await transfer("STOR \(partial)", action: "write", path: target) { data in
+                while true {
+                    try Task.checkCancellation()
+                    guard let chunk = try input.read(upToCount: 256 * 1024), !chunk.isEmpty else { break }
+                    try await data.write(chunk)
+                    sent += Int64(chunk.count)
+                    progress(sent)
+                }
             }
+            try checkComplete(sent: sent, there: try await size(partial))
+            try await swapIn(
+                partial, target,
+                rename: { from, to in
+                    let start = try await self.command("RNFR \(from)")
+                    guard start.code == 350 else { throw self.fail("rename", target, start) }
+                    let done = try await self.command("RNTO \(to)")
+                    guard done.positive else { throw self.fail("rename", target, done) }
+                },
+                exists: { try await self.exists($0) },
+                delete: { _ = try await self.command("DELE \($0)") }
+            )
+        } catch {
+            // Half a file is of no use to anyone.
+            _ = await Task.detached { try? await self.command("DELE \(partial)") }.value
+            throw error
         }
-        _ = try await command("DELE \(target)")
-        let from = try await command("RNFR \(partial)")
-        guard from.code == 350 else { throw fail("rename", target, from) }
-        let to = try await command("RNTO \(target)")
-        guard to.positive else { throw fail("rename", target, to) }
+    }
+
+    /** How large the server says the file is, or nil when it isn't there or the server doesn't say. */
+    private func size(_ path: String) async throws -> Int64? {
+        guard features.contains("SIZE") else { return nil }
+        let reply = try await command("SIZE \(path)")
+        return reply.code == 213 ? Int64(reply.message.trimmed()) : nil
+    }
+
+    private func exists(_ path: String) async throws -> Bool {
+        if features.contains("SIZE") { return try await size(path) != nil }
+        return try await list(RemotePath.parent(path)).contains { $0.name == RemotePath.name(path) }
     }
 
     func delete(_ path: String) async throws {

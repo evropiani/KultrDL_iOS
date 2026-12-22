@@ -30,9 +30,10 @@ let package = Package(
         .package(url: "https://github.com/sbooth/ogg-binary-xcframework", exact: "0.1.3"),
         .package(url: "https://github.com/sbooth/vorbis-binary-xcframework", exact: "0.1.2"),
         .package(url: "https://github.com/sbooth/opus-binary-xcframework", exact: "0.3.0"),
-        .package(url: "https://github.com/orlandos-nl/Citadel.git", exact: "0.12.0"),
-        // The same fork Citadel 0.12.0 depends on, named so NIOSSH can be imported directly.
-        .package(url: "https://github.com/Joannis/swift-nio-ssh.git", "0.3.4"..<"0.4.0"),
+        .package(url: "https://github.com/orlandos-nl/Citadel.git", exact: "0.12.1"),
+        // The fork Citadel depends on, named so NIOSSH can be imported directly.
+        // Never below 0.3.8: older ones have CVE-2026-43798.
+        .package(url: "https://github.com/Wellz26/swift-nio-ssh.git", exact: "0.3.8"),
         .package(url: "https://github.com/apple/swift-nio.git", from: "2.65.0"),
         .package(url: "https://github.com/apple/swift-crypto.git", from: "3.12.3"),
     ],

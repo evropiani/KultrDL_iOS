@@ -6,7 +6,6 @@ DerivedData/
 .swiftpm/
 *.xcuserstate
 xcuserdata/
-KultrDLKit/Package.resolved
 shots/
 *.log
 __pycache__/

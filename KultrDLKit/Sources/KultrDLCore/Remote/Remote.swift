@@ -145,13 +145,51 @@ public protocol RemoteSession: AnyObject, Sendable {
 
     /**
      * Stores [file] at [path]: first under a temporary name, then renamed,
-     * so a music server never picks up half a file. Replaces what is there.
+     * so a music server never picks up half a file. Replaces what is there,
+     * and only once the new file is complete: if anything fails before that,
+     * the old one is still in place.
      */
     func upload(_ file: URL, to path: String, progress: @escaping @Sendable (Int64) -> Void) async throws
 
     func delete(_ path: String) async throws
 
     func close() async
+}
+
+/**
+ * Puts the finished upload [partial] where [target] is. Most servers rename
+ * over an existing file. Where one doesn't, the old file steps aside first
+ * and comes back if the rename still fails, so there is never a moment in
+ * which neither of them is on the server.
+ */
+public func swapIn(
+    _ partial: String, _ target: String,
+    rename: (_ from: String, _ to: String) async throws -> Void,
+    exists: (String) async throws -> Bool,
+    delete: (String) async throws -> Void
+) async throws {
+    do {
+        try await rename(partial, target)
+        return
+    } catch {
+        // Nothing in the way: the server refused for another reason.
+        guard try await exists(target) else { throw error }
+    }
+    let aside = target + ".old"
+    if try await exists(aside) { try await delete(aside) }
+    try await rename(target, aside)
+    do {
+        try await rename(partial, target)
+    } catch {
+        try? await rename(aside, target)
+        throw error
+    }
+    try? await delete(aside)
+}
+
+/** The whole file has to be there before it replaces anything. [there] is nil when the server doesn't say. */
+public func checkComplete(sent: Int64, there: Int64?) throws {
+    if let there, there != sent { throw RemoteError("Only \(there) of \(sent) bytes arrived on the server. Try again.") }
 }
 
 /** A readable reason. */

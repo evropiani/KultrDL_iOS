@@ -187,19 +187,42 @@ final class SettingsStore {
     /** The same settings for code off the main thread (the catalogue's country and Spotify keys). */
     @ObservationIgnored nonisolated let shared: Shared<Settings>
 
+    private static let file = "settings.json"
+    private static let spotifyAccount = "spotify.client-secret"
+    private static let lastFmAccount = "lastfm.api-key"
+
     init() {
-        let loaded = Storage.load(Settings.self, "settings.json") ?? Settings()
+        var loaded = Storage.load(Settings.self, Self.file) ?? Settings()
+        // Up to 1.7.0 the user's own Spotify and Last.fm keys were in the file: they move to the Keychain once.
+        let inFile = !loaded.spotifyClientSecret.isEmpty || !loaded.lastFmApiKey.isEmpty
+        if loaded.spotifyClientSecret.isEmpty { loaded.spotifyClientSecret = Keychain.get(Self.spotifyAccount) ?? "" }
+        if loaded.lastFmApiKey.isEmpty { loaded.lastFmApiKey = Keychain.get(Self.lastFmAccount) ?? "" }
         settings = loaded
         shared = Shared(loaded)
+        if inFile { Self.write(loaded, before: nil) }
+    }
+
+    /** The settings go to a file, the two keys in them to the Keychain (they stay in the file only when it won't take them). */
+    private static func write(_ settings: Settings, before: Settings?) {
+        var file = settings
+        if seal(settings.spotifyClientSecret, before: before?.spotifyClientSecret, spotifyAccount) { file.spotifyClientSecret = "" }
+        if seal(settings.lastFmApiKey, before: before?.lastFmApiKey, lastFmAccount) { file.lastFmApiKey = "" }
+        Storage.save(file, Self.file)
+    }
+
+    /** Whether the Keychain has [value] now. */
+    private static func seal(_ value: String, before: String?, _ account: String) -> Bool {
+        value == before ? value.isEmpty || Keychain.get(account) == value : Keychain.set(value, for: account)
     }
 
     func update(_ change: (inout Settings) -> Void) {
         var next = settings
         change(&next)
         guard next != settings else { return }
+        let before = settings
         settings = next
         shared.value = next
-        Storage.save(next, "settings.json")
+        Self.write(next, before: before)
     }
 
     func replace(_ settings: Settings) {

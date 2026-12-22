@@ -384,7 +384,9 @@ final class PlayerController {
             state.ended = false
             seekTo(0)
         }
-        if !loaded {
+        if !loaded || player.currentItem == nil || player.currentItem?.status == .failed {
+            // A song that failed starts over, as if it had been picked again.
+            failuresInARow = 0
             load(autoplay: true, at: pendingPositionMs)
             return
         }
@@ -600,6 +602,10 @@ final class PlayerController {
         if failuresInARow < 4, state.playWhenReady, state.index + 1 < state.queue.count {
             jumpToKeepingFailures(state.index + 1)
         } else {
+            // The player item is of no use any more: without it, play loads the song again from here.
+            let at = positionMs()
+            teardown()
+            pendingPositionMs = at
             state.playWhenReady = false
             state.isPlaying = false
             updateNowPlaying()

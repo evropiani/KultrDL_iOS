@@ -4,8 +4,9 @@ import Observation
 import Security
 
 /**
- * Passwords, private keys and passphrases for servers, sealed by the
- * system's Keychain rather than kept in a settings file.
+ * Passwords, private keys and passphrases for servers, and the user's own
+ * Spotify and Last.fm keys, sealed by the system's Keychain rather than kept
+ * in a settings file.
  */
 enum Keychain {
     private static let service = "app.kultr.dl.servers"
@@ -97,6 +98,14 @@ struct SavedServer: Codable, Identifiable, Hashable {
         (username.isEmpty ? "" : "\(username)@") + host + (port != serverProtocol.defaultPort ? ":\(port)" : "")
     }
 
+    /** For a backup: the address and its folders, never how to sign in, the username included. */
+    var withoutLogin: SavedServer {
+        var copy = self
+        copy.username = ""
+        copy.keyName = nil
+        return copy
+    }
+
     var password: String { Keychain.get("\(id).password") ?? "" }
     var privateKey: String { Keychain.get("\(id).key") ?? "" }
     var passphrase: String { Keychain.get("\(id).passphrase") ?? "" }
@@ -157,11 +166,13 @@ final class ServerStore {
         write()
     }
 
-    /** Servers from a backup that aren't here yet; they come without passwords. */
+    /** Servers from a backup that aren't here yet; they come without a password (older backups still say the username). */
     func restore(_ list: [SavedServer]) -> Int {
         let known = Set(servers.map { $0.id })
         let added = list.filter { !known.contains($0.id) }
         guard !added.isEmpty else { return 0 }
+        // The Keychain outlives the app: a password still in it must not go to whatever address a backup gives.
+        for server in added { server.deleteSecrets() }
         servers += added
         write()
         return added.count
