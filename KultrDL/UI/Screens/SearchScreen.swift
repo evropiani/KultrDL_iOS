@@ -42,15 +42,12 @@ struct SearchScreen: View {
                     } else if loading {
                         LoadingView()
                     } else if let error {
+                        if !isLink { ArtistShelf(artists: artists) }
                         EmptyState(icon: "icloud.slash", title: isLink ? "Couldn't open that link" : "Search failed", message: error)
                     } else if let link {
                         LinkResultView(result: link, playing: playing)
                     } else {
-                        let people = artists.filter { !graph.taste.blocks.blocksArtist($0.name) }
-                        if !people.isEmpty {
-                            SectionHeader("Artists")
-                            Shelf(items: people, cardWidth: 136) { ArtistCard(artist: $0) }
-                        }
+                        ArtistShelf(artists: artists)
                         if results.isEmpty {
                             EmptyState(icon: "magnifyingglass", title: "Nothing matches “\(query)”", message: "Try another source above.")
                         }
@@ -212,6 +209,19 @@ private struct LinkResultView: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
             TrackRows(tracks: collection.tracks, numbered: collection.kind == .album, keyPrefix: "l") { actions.play(collection.tracks, $0) }
+        }
+    }
+}
+
+/** The artists found, on top of the results; they come from a catalogue of their own, so they show when the source failed, too. */
+private struct ArtistShelf: View {
+    let artists: [ArtistRef]
+
+    var body: some View {
+        let people = artists.filter { !AppGraph.shared.taste.blocks.blocksArtist($0.name) }
+        if !people.isEmpty {
+            SectionHeader("Artists")
+            Shelf(items: people, cardWidth: 136) { ArtistCard(artist: $0) }
         }
     }
 }

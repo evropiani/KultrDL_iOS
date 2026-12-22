@@ -42,6 +42,7 @@ final class Recommender {
     @ObservationIgnored private unowned let graph: AppGraph
     @ObservationIgnored private var cache: CacheData
     @ObservationIgnored private var running: Task<Feed, Error>?
+    /** What `filteredFeed` was made for. Forgotten whenever `raw` changes: more releases can join a feed built earlier. */
     @ObservationIgnored private var filteredKey: FilterKey?
     @ObservationIgnored private var filteredFeed: Feed?
     @ObservationIgnored private let lastFm: LastFm
@@ -197,6 +198,7 @@ final class Recommender {
             if kept.mixes.isEmpty { kept.mixes = feed.mixes }
         }
         raw = kept
+        filteredKey = nil
         Storage.save(kept, Self.feedFile)
         var news = unseen(kept, now)
         // Asked when there is something to be told about, while the app is open, rather than at first launch.
@@ -329,6 +331,7 @@ final class Recommender {
             if !picks.isEmpty, var page = raw {
                 page.releases = ReleaseScout.merge(page.releases, picks)
                 raw = ScreenshotContent.filter(page)
+                filteredKey = nil
                 if let raw { Storage.save(raw, Self.feedFile) }
             }
             saveCache()
