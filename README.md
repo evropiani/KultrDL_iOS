@@ -51,19 +51,23 @@ the same sources, formats and servers, and backups that move between the two.
   sand buttons, as in the other K apps; colour from the artwork of what is
   playing is a switch away. Four app icons in the colours of the K apps: Cream, Ember, Night and the
   blue Classic (Settings › Appearance).
+- **Follow artists.** Search for them, or choose “Follow artist” on an album
+  or in a song's menu. Their new releases show on Home and in Library ›
+  Following and download with one tap, and an artist's page lists everything
+  they have out. Works with suggestions off, too.
 - **Suggestions, made on the phone.** “For you” on Home shows new releases
-  from the artists you play, mixes made for you (Daily Mixes, Release Radar,
-  Discover, “Because you play…”), albums to try, albums missing from your
-  collection, and old favourites to rediscover. It learns from what you play,
-  skip, heart, save, download and put in playlists — and, if you like, from
-  the Music app's library (with play counts and ratings), your Navidrome
-  (plays, stars, ratings and what you own), Last.fm and ListenBrainz. New
-  music is found through Deezer's and Apple Music's catalogues and YouTube
-  Music's radio. Touch and hold a suggestion for “More like this”, “Not
-  interested” or “Never this artist”; a slider sets how familiar or new the
-  mixes are; genres can be left out. New releases can notify you as they
-  come out or in a weekly summary. Mixes can be saved as playlists that
-  update themselves every day.
+  from the artists you play (up to 400 of them) and similar ones, mixes made
+  for you (Daily Mixes, Release Radar, Discover, “Because you play…”), albums
+  to try, albums missing from your collection, and old favourites to
+  rediscover. It learns from what you play, skip, heart, save, download and
+  put in playlists — and, if you like, from the Music app's library (with play
+  counts and ratings), your Navidrome (plays, stars, ratings and what you
+  own), Last.fm and ListenBrainz. New music is found through Deezer's and
+  Apple Music's catalogues and YouTube Music's radio. Touch and hold a
+  suggestion for “More like this”, “Not interested” or “Never this artist”; a
+  slider sets how familiar or new the mixes are; genres can be left out. New
+  releases can notify you as they come out or in a weekly summary. Mixes can
+  be saved as playlists that update themselves every day.
 - **Navidrome.** Connect your server and its songs play in mixes straight
   from it; “Download to Navidrome” puts downloads into its music folder (over
   your saved SFTP/FTP server) and asks it to rescan. Sign in with the account

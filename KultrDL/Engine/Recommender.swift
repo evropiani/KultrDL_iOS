@@ -83,8 +83,12 @@ final class Recommender {
     func refreshIfStale() {
         let s = graph.settings.settings
         guard s.suggestions, !status.isWorking else { return }
-        guard nowMs() - (raw?.builtAt ?? 0) >= 20 * Self.hour else { return }
-        refreshInBackground()
+        if nowMs() - (raw?.builtAt ?? 0) >= 20 * Self.hour {
+            refreshInBackground()
+        } else if cache.scoutLeft > 0, nowMs() - cache.scoutedAt > Self.hour / 6, graph.network.online {
+            // The look for new releases was cut short: carry on with the artists left.
+            Task { _ = try? await oneAtATime { try await self.scoutAgain() } }
+        }
     }
 
     /** Artists the user plays a lot and doesn't follow yet, to pick from. */
@@ -100,8 +104,13 @@ final class Recommender {
 
     @discardableResult
     func refresh(daily: Bool = false) async throws -> Feed {
+        try await oneAtATime { try await self.build(daily: daily) }
+    }
+
+    /** One at a time: whoever asks while one runs gets its result. */
+    private func oneAtATime(_ work: @escaping @MainActor () async throws -> Feed) async throws -> Feed {
         if let running { return try await running.value }
-        let task = Task { () throws -> Feed in try await self.build(daily: daily) }
+        let task = Task { @MainActor () async throws -> Feed in try await work() }
         running = task
         defer { running = nil }
         do {
@@ -138,38 +147,9 @@ final class Recommender {
         }
         try Task.checkCancellation()
 
-        status = .working("Learning what you like")
-        let useNavidrome = graph.navidrome.config.configured && graph.navidrome.config.useHistory
-        let songs = await graph.listening.allSongs().filter { $0.owner == .phone ? s.usePhoneMusic : useNavidrome }
-        let known = graph.library.tracks.values.filter { $0.playCount > 0 || $0.favorite || $0.saved || $0.localPath != nil }
-        let plays = await graph.listening.plays(since: now - 365 * Self.day)
-        let playlists = graph.library.playlists.filter { !($0.sourceUrl?.hasPrefix(Self.mixUrl) ?? false) }
-        let feedback = graph.taste.data.feedback
-        var outside: [Signal] = []
-        if !s.lastFmUser.isEmpty && !s.lastFmApiKey.isEmpty {
-            do {
-                for a in try await lastFm.topArtists(s.lastFmUser) { outside.append(Signal(a.name, "", log(1 + Double(a.plays)) * 1.5)) }
-            } catch {
-                print("KultrDL: Last.fm: \(describe(error))")
-            }
-        }
-        if !s.listenBrainzUser.isEmpty {
-            do {
-                for a in try await listenBrainz.topArtists(s.listenBrainzUser) { outside.append(Signal(a.name, "", log(1 + Double(a.plays)) * 1.5)) }
-            } catch {
-                print("KultrDL: ListenBrainz: \(describe(error))")
-            }
-        }
+        let learned = await learn(s, now)
+        let (prepared, rules, songs, matched, useNavidrome) = (learned.prepared, learned.rules, learned.songs, learned.matched, learned.useNavidrome)
         let extraMixes = await listenBrainzMixes(s.listenBrainzUser)
-        // Following an artist says as much as "More like this".
-        for artist in graph.follows.artists { outside.append(Signal(artist.name, "", 5)) }
-        let rules = self.rules(s)
-        let matched = Dictionary(known.compactMap { t in t.matchedUrl.map { (t.id, $0) } }, uniquingKeysWith: { a, _ in a })
-
-        // The counting is done off the main thread: a big Navidrome makes it slow.
-        let prepared = await Task.detached(priority: .utility) {
-            Self.prepare(known: known, songs: songs, plays: plays, playlists: playlists, feedback: feedback, outside: outside, now: now)
-        }.value
         print("KultrDL: Recommendations: \(prepared.signalCount) signals; top \(prepared.profile.top(8).map(\.name).joined(separator: ", "))")
         try Task.checkCancellation()
 
@@ -201,6 +181,7 @@ final class Recommender {
             familiar: prepared.familiar,
             discover: s.discoverLevel,
             releaseWindowDays: s.releaseWindowDays,
+            recent: cache.recent.mapValues(\.releases),
             extraMixes: extraMixes,
             now: now
         )
@@ -217,14 +198,143 @@ final class Recommender {
         }
         raw = kept
         Storage.save(kept, Self.feedFile)
-        alerts(kept, s, now)
+        var news = unseen(kept, now)
         // Asked when there is something to be told about, while the app is open, rather than at first launch.
         if !kept.releases.isEmpty { askAboutAlerts() }
         updateFollowedMixes(kept)
         saveCache()
+        // Then everyone else the user plays. What it finds joins the page as it goes.
+        if !kept.offline { news += await scout(learned, s, seeds: kept.seeds) }
+        tell(news, s, now)
+        saveCache()
+        kept = raw ?? kept
         print("KultrDL: Recommendations ready: \(kept.releases.count) new releases, \(kept.mixes.count) mixes, \(kept.albums.count) albums, \(kept.missing.count) missing\(daily ? " (daily)" : "")")
         schedule()
         return kept
+    }
+
+    private struct Learned {
+        var prepared: Prepared
+        var rules: Rules
+        var songs: [OwnedSong]
+        /** Library songs by id and the recording each plays from. */
+        var matched: [String: String]
+        var useNavidrome: Bool
+    }
+
+    /** What the user likes and has, from everything they did here and elsewhere. */
+    private func learn(_ s: Settings, _ now: Int64) async -> Learned {
+        status = .working("Learning what you like")
+        let useNavidrome = graph.navidrome.config.configured && graph.navidrome.config.useHistory
+        let songs = await graph.listening.allSongs().filter { $0.owner == .phone ? s.usePhoneMusic : useNavidrome }
+        let known = graph.library.tracks.values.filter { $0.playCount > 0 || $0.favorite || $0.saved || $0.localPath != nil }
+        let plays = await graph.listening.plays(since: now - 365 * Self.day)
+        let playlists = graph.library.playlists.filter { !($0.sourceUrl?.hasPrefix(Self.mixUrl) ?? false) }
+        let feedback = graph.taste.data.feedback
+        var outside: [Signal] = []
+        if !s.lastFmUser.isEmpty && !s.lastFmApiKey.isEmpty {
+            do {
+                for a in try await lastFm.topArtists(s.lastFmUser) { outside.append(Signal(a.name, "", log(1 + Double(a.plays)) * 1.5)) }
+            } catch {
+                print("KultrDL: Last.fm: \(describe(error))")
+            }
+        }
+        if !s.listenBrainzUser.isEmpty {
+            do {
+                for a in try await listenBrainz.topArtists(s.listenBrainzUser) { outside.append(Signal(a.name, "", log(1 + Double(a.plays)) * 1.5)) }
+            } catch {
+                print("KultrDL: ListenBrainz: \(describe(error))")
+            }
+        }
+        // Following an artist says as much as "More like this".
+        for artist in graph.follows.artists { outside.append(Signal(artist.name, "", 5)) }
+        let rules = self.rules(s)
+        let matched = Dictionary(known.compactMap { t in t.matchedUrl.map { (t.id, $0) } }, uniquingKeysWith: { a, _ in a })
+
+        // The counting is done off the main thread: a big Navidrome makes it slow.
+        let prepared = await Task.detached(priority: .utility) {
+            Self.prepare(known: known, songs: songs, plays: plays, playlists: playlists, feedback: feedback, outside: outside, now: now)
+        }.value
+        return Learned(prepared: prepared, rules: rules, songs: songs, matched: matched, useNavidrome: useNavidrome)
+    }
+
+    /** Only the look for new releases, when it was cut short earlier in the day. */
+    private func scoutAgain() async throws -> Feed {
+        let s = graph.settings.settings
+        let now = nowMs()
+        let learned = await learn(s, now)
+        try Task.checkCancellation()
+        let news = await scout(learned, s, seeds: raw?.seeds ?? [])
+        tell(news, s, now)
+        saveCache()
+        return raw ?? Feed()
+    }
+
+    /**
+     * New releases by the artists the user plays beyond the few the page
+     * grows from ([seeds]) and the ones they follow: hundreds, each asked
+     * about in turn. Returns what is news. The first time an artist is asked
+     * about, what they have out joins the page without an alert.
+     */
+    private func scout(_ learned: Learned, _ s: Settings, seeds: [String]) async -> [Pick] {
+        let now = nowMs()
+        let profile = learned.prepared.profile
+        let artistCache = ArtistCache(cache.artists)
+        cache.unknown = cache.unknown.filter { now - $0.value < 21 * Self.day }
+        cache.recent = cache.recent.filter { now - $0.value.at < 30 * Self.day }
+        let seedKeys = Set(seeds.map(Credits.key))
+        // Without Deezer it is Apple Music, which turns away more than a few requests a minute.
+        let most = s.useDeezer ? ReleaseScout.most : 30
+        var artists: [ArtistScore] = []
+        for artist in profile.artists where artist.score > 0 && artist.solo && !seedKeys.contains(artist.key) {
+            if artists.count == most { break }
+            if cache.unknown[artist.key] != nil || graph.follows.isFollowing(name: artist.name) || !learned.rules.allowsArtist(artist.name) { continue }
+            artists.append(artist)
+        }
+        let due = ReleaseScout.due(artists, asked: cache.recent.mapValues(\.at), now: now, most: most)
+        cache.scoutLeft = due.count
+        cache.scoutedAt = now
+        guard !due.isEmpty else { return [] }
+
+        let shared = graph.settings.shared
+        let directory = CatalogDirectory(deezer: graph.catalog.deezer, apple: graph.catalog.apple, useDeezer: { shared.value.useDeezer })
+        var news: [Pick] = []
+        var found = 0
+        for start in stride(from: 0, to: due.count, by: ReleaseScout.batch) {
+            if Task.isCancelled { break }
+            status = .working("Looking for new releases by your artists: \(start) of \(due.count)")
+            let turn = Array(due[start..<min(due.count, start + ReleaseScout.batch)])
+            var refs: [String: ArtistRef] = [:]
+            for artist in turn { if case .some(.some(let ref)) = artistCache.lookup(artist.key) { refs[artist.key] = ref } }
+            let answer = await ReleaseScout.ask(
+                turn, refs: refs, now: now,
+                log: { print("KultrDL: New releases: \($0)") },
+                find: { try await directory.findQuietly($0) },
+                releases: { try await directory.discography($0, gentle: true) }
+            )
+            // Nobody answered: offline, or turned away. The rest have their turn next time.
+            if answer.checked.isEmpty && answer.unknown.isEmpty { break }
+            for (key, ref) in answer.refs { artistCache.store(key, ref) }
+            for key in answer.unknown { cache.unknown[key] = now }
+            let lists = turn.compactMap { a in answer.checked[a.key].map { (a, $0.releases) } }
+            let picks = Discovery.newReleases(lists, owned: learned.prepared.owned, rules: learned.rules, windowDays: s.releaseWindowDays)
+            for pick in picks where cache.seenReleases[pick.key] == nil {
+                cache.seenReleases[pick.key] = now
+                if cache.recent[Credits.key(pick.artist)] != nil { news.append(pick) }
+            }
+            cache.recent.merge(answer.checked) { $1 }
+            cache.artists = artistCache.snapshot()
+            cache.scoutLeft = max(0, due.count - start - turn.count)
+            found += picks.count
+            if !picks.isEmpty, var page = raw {
+                page.releases = ReleaseScout.merge(page.releases, picks)
+                raw = ScreenshotContent.filter(page)
+                if let raw { Storage.save(raw, Self.feedFile) }
+            }
+            saveCache()
+        }
+        print("KultrDL: New releases: asked about \(due.count - cache.scoutLeft) of \(due.count) artists beyond the first \(seeds.count); \(found) new releases, \(news.count) since last time")
+        return news
     }
 
     private struct Prepared: Sendable {
@@ -461,14 +571,14 @@ final class Recommender {
     func forgetSeen(_ key: String) { cache.seenReleases[key] = nil }
     #endif
 
-    private func alerts(_ feed: Feed, _ s: Settings, _ now: Int64) {
+    /** The feed's releases not seen before, noted as seen. The first time there is nothing to compare with, so nothing to tell. */
+    private func unseen(_ feed: Feed, _ now: Int64) -> [Pick] {
         let fresh = feed.releases.filter { cache.seenReleases[$0.key] == nil }
         let firstRun = !cache.feedSeen
         cache.feedSeen = true
         for pick in fresh { cache.seenReleases[pick.key] = now }
         cache.seenReleases = cache.seenReleases.filter { now - $0.value < 200 * Self.day }
-        if firstRun { return }
-        tell(fresh, s, now)
+        return firstRun ? [] : fresh
     }
 
     /**
@@ -628,11 +738,19 @@ final class Recommender {
         var phoneScannedAt: Int64 = 0
         var phoneSongs = 0
         var navidromeSongs = 0
+        /** Recent releases by the artists beyond the page's own, by artist key. */
+        var recent: [String: ReleaseCheck] = [:]
+        /** Artist keys Deezer doesn't know, and when it said so. */
+        var unknown: [String: Int64] = [:]
+        /** How many artists were still to be asked about when the last look for new releases stopped. */
+        var scoutLeft = 1
+        var scoutedAt: Int64 = 0
 
         init() {}
 
         enum CodingKeys: String, CodingKey {
             case artists, seenReleases, pending, lastSummaryAt, feedSeen, phoneScannedAt, phoneSongs, navidromeSongs
+            case recent, unknown, scoutLeft, scoutedAt
         }
 
         init(from decoder: Decoder) throws {
@@ -645,6 +763,10 @@ final class Recommender {
             phoneScannedAt = c.value(.phoneScannedAt, 0)
             phoneSongs = c.value(.phoneSongs, 0)
             navidromeSongs = c.value(.navidromeSongs, 0)
+            recent = c.value(.recent, [:])
+            unknown = c.value(.unknown, [:])
+            scoutLeft = c.value(.scoutLeft, 1)
+            scoutedAt = c.value(.scoutedAt, 0)
         }
     }
 }

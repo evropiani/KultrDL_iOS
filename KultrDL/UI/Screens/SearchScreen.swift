@@ -8,6 +8,7 @@ import SwiftUI
 struct SearchScreen: View {
     @Environment(\.kultr) private var theme
     @State private var results = SearchResults()
+    @State private var artists: [ArtistRef] = []
     @State private var link: LinkResult?
     @State private var loading = false
     @State private var error: String?
@@ -44,9 +45,15 @@ struct SearchScreen: View {
                         EmptyState(icon: "icloud.slash", title: isLink ? "Couldn't open that link" : "Search failed", message: error)
                     } else if let link {
                         LinkResultView(result: link, playing: playing)
-                    } else if results.isEmpty {
-                        EmptyState(icon: "magnifyingglass", title: "Nothing matches “\(query)”", message: "Try another source above.")
                     } else {
+                        let people = artists.filter { !graph.taste.blocks.blocksArtist($0.name) }
+                        if !people.isEmpty {
+                            SectionHeader("Artists")
+                            Shelf(items: people, cardWidth: 136) { ArtistCard(artist: $0) }
+                        }
+                        if results.isEmpty {
+                            EmptyState(icon: "magnifyingglass", title: "Nothing matches “\(query)”", message: "Try another source above.")
+                        }
                         // Albums by blocked artists are left out (their songs are hidden row by row).
                         let albums = results.collections.filter { !graph.taste.blocks.blocks($0) }
                         if !albums.isEmpty {
@@ -76,6 +83,17 @@ struct SearchScreen: View {
         }
         .navigationTitle("Search")
         .kultrScreen()
+        // The artists come from Deezer or Apple Music whichever source is chosen, and don't hold the songs up.
+        .task(id: query) {
+            guard query.count >= 2, !isLink else {
+                artists = []
+                return
+            }
+            try? await Task.sleep(nanoseconds: 450_000_000)
+            if Task.isCancelled { return }
+            let found = (try? await graph.follows.search(query)) ?? []
+            if !Task.isCancelled { artists = found }
+        }
         .task(id: "\(query)|\(source.rawValue)") {
             error = nil
             guard query.count >= 2 else {

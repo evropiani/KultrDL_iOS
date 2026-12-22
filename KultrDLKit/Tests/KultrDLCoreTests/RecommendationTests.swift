@@ -220,6 +220,9 @@ final class DiscoveryTests: XCTestCase {
         // New releases: within the last 30 days, newest first; older singles left out.
         XCTAssertEqual(feed.releases.filter { $0.artist == "Daft Punk" }.map(\.collection.title), ["New Thing"])
         XCTAssertEqual(feed.releases.first { $0.collection.title == "New Thing" }?.reason, "Single")
+        // By artists like theirs: Drake is similar to Daft Punk, and not among the user's.
+        XCTAssertEqual(feed.similarReleases.map(\.collection.title), ["Blocked Album"])
+        XCTAssertEqual(feed.similarReleases.map(\.reason), ["Like Daft Punk"])
         // Missing: albums by artists the user owns, minus the ones they have (Discovery, Cross).
         let missing = feed.missing.map(\.collection.title)
         XCTAssertTrue(missing.contains("Homework"), "\(missing)")
@@ -249,12 +252,12 @@ final class DiscoveryTests: XCTestCase {
 
     func testBlockedArtistsAndDismissedAlbumsNeverShowUp() async {
         let feed = await Discovery(directory: world).build(input(blocks: ["Drake"], dismissed: [Keys.album("Justice", "Hyperdrama")]))
-        let everything = feed.releases.map(\.artist) + feed.albums.map(\.artist) + feed.missing.map(\.artist) +
+        let everything = feed.releases.map(\.artist) + feed.similarReleases.map(\.artist) + feed.albums.map(\.artist) + feed.missing.map(\.artist) +
             feed.mixes.flatMap { $0.tracks.map(\.artist) }
         XCTAssertFalse(everything.contains { Credits.key($0) == "drake" }, "\(everything)")
         XCTAssertFalse(feed.missing.contains { $0.collection.title == "Hyperdrama" })
         let unblocked = await Discovery(directory: world).build(input())
-        XCTAssertTrue(unblocked.releases.contains { $0.artist == "Drake" } || unblocked.mixes.contains { $0.tracks.contains { $0.artist == "Drake" } })
+        XCTAssertTrue(unblocked.similarReleases.contains { $0.artist == "Drake" } || unblocked.mixes.contains { $0.tracks.contains { $0.artist == "Drake" } })
     }
 
     func testTheDiscoverSliderChangesTheMix() async {
@@ -276,6 +279,16 @@ final class DiscoveryTests: XCTestCase {
         XCTAssertFalse(feed.rediscover.isEmpty)
     }
 
+    func testReleasesFoundByTheScoutJoinTheFeed() async {
+        // Phoenix was played once, too little to grow suggestions from.
+        var i = input()
+        i.profile = Taste.build(familiar.map { Signal($0.track.artist, $0.track.title, Double($0.plays), $0.lastPlayedAt) } + [Signal("Phoenix", "Lisztomania", 0.1)], now: now)
+        i.seedCount = 3
+        i.recent = ["phoenix": [Self.album("Phoenix", "Brand New", "2026-09-28"), Self.album("Phoenix", "Last Spring", "2026-04-01")], "nobody": [Self.album("Nobody", "X", "2026-09-28")]]
+        let feed = await Discovery(directory: world).build(i)
+        XCTAssertEqual(feed.releases.map(\.collection.title), ["Brand New", "New Thing"], "newest first, and only by artists of the user's")
+    }
+
     func testSpreadKeepsTheSameArtistApart() {
         let list = [track("A", "1"), track("A", "2"), track("A", "3"), track("B", "1"), track("B", "2"), track("C", "1")]
         let spread = Discovery.spread(list)
@@ -288,6 +301,9 @@ final class DiscoveryTests: XCTestCase {
                         mixes: [Mix(id: "daily-1", title: "Daily Mix 1", subtitle: "A", tracks: [track("Drake", "D1"), track("Air", "A1")])])
         let again = try JSONDecoder().decode(Feed.self, from: JSONEncoder().encode(feed))
         XCTAssertEqual(again, feed)
+        // A page saved by an earlier version, before releases by similar artists.
+        let old = try JSONDecoder().decode(Feed.self, from: Data(#"{"builtAt":7,"releases":[],"mixes":[],"albums":[],"missing":[],"rediscover":[],"seeds":["Air"],"offline":false}"#.utf8))
+        XCTAssertEqual(old, Feed(builtAt: 7, seeds: ["Air"]))
         let filtered = feed.filtered(Rules(blocks: ArtistBlocks(["Drake"])))
         XCTAssertTrue(filtered.releases.isEmpty)
         XCTAssertEqual(filtered.mixes.first?.tracks.map(\.artist), ["Air"])

@@ -22,6 +22,29 @@ public enum Links {
         return url.trimmingCharacters(in: CharacterSet(charactersIn: ".,)]!?"))
     }
 
+    /**
+     * The first link in something copied, as the clipboard has it. Apps copy
+     * links as UTF-8 or UTF-16 text or wrapped in a property list.
+     */
+    public static func find(in data: Data) -> String? {
+        if data.starts(with: Data("bplist".utf8)), let list = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil) {
+            return strings(list).lazy.compactMap { find($0) }.first
+        }
+        if let text = String(data: data, encoding: .utf8), let link = find(text) { return link }
+        // UTF-16 without a byte order mark reads as either order: only the right one has a link in it.
+        for encoding in [String.Encoding.utf16LittleEndian, .utf16BigEndian] {
+            if let text = String(data: data, encoding: encoding), let link = find(text.trimmingCharacters(in: CharacterSet(charactersIn: "\u{FEFF}"))) { return link }
+        }
+        return nil
+    }
+
+    private static func strings(_ value: Any) -> [String] {
+        if let text = value as? String { return [text] }
+        if let list = value as? [Any] { return list.flatMap(strings) }
+        if let map = value as? [String: Any] { return map.sorted { $0.key < $1.key }.flatMap { strings($0.value) } }
+        return []
+    }
+
     public static func isLink(_ text: String) -> Bool {
         let t = text.trimmed()
         return find(t) != nil && (t.lowercased().hasPrefix("http") || t.hasPrefix("spotify:"))

@@ -5,13 +5,14 @@ import SwiftUI
 import UIKit
 
 enum LibraryTab: String, CaseIterable, Hashable {
-    case favourites, saved, playlists, downloaded, history
+    case favourites, saved, playlists, following, downloaded, history
 
     var label: String {
         switch self {
         case .favourites: return "Favourites"
         case .saved: return "Saved"
         case .playlists: return "Playlists"
+        case .following: return "Following"
         case .downloaded: return "Downloaded"
         case .history: return "History"
         }
@@ -50,6 +51,8 @@ enum Route: Hashable {
     case library(LibraryTab)
     case collection(String)
     case playlist(String)
+    /** An artist's page, by catalogue id. */
+    case artist(String)
     case servers
     /** A saved server's editor, or "new" to add one. */
     case server(String)
@@ -76,10 +79,14 @@ final class AppUI {
     var sendTo: [Track]?
     /** "Block artist…" for this track: who to block among its credits. */
     var blockArtist: Track?
+    /** "Follow artist…" for a song or album by several: who they are, to pick from. */
+    var followArtist: Track?
     /** What's new: open on the first start after an update, or from Settings → About. */
     var whatsNew = false
     /** Albums and playlists opened from search, by id, for their pages. */
     @ObservationIgnored var collections: [String: TrackCollection] = [:]
+    /** Artists opened, by id, for their pages. */
+    @ObservationIgnored var artists: [String: ArtistRef] = [:]
 
     var path: [Route] {
         get { paths[tab] ?? [] }
@@ -162,6 +169,11 @@ final class AppActions {
     }
 
     func openPlaylist(_ id: String) { navigate(.playlist(id)) }
+
+    func openArtist(_ artist: ArtistRef) {
+        ui.artists[artist.id] = artist
+        navigate(.artist(artist.id))
+    }
 
     func openLibrary(_ tab: LibraryTab) {
         if ui.tab == .library {
@@ -337,8 +349,49 @@ final class AppActions {
         guard !names.isEmpty else { return }
         Haptics.tap()
         graph.taste.block(names)
+        graph.follows.unfollow(names: names)
         let who = names.count == 1 ? names[0] : names.joined(separator: ", ")
         messages.success("Blocked \(who). Their songs, and songs they're on, are hidden and skipped.")
+    }
+
+    // ---------------------------------------------------------- following --
+
+    func toggleFollow(_ artist: ArtistRef) {
+        Haptics.tap()
+        if graph.follows.isFollowing(artist) {
+            graph.follows.unfollow(artist)
+            messages.show("You no longer follow \(artist.name)")
+        } else {
+            graph.follows.follow(artist)
+            messages.success("Following \(artist.name). New releases show on Home and in Library → Following.")
+        }
+    }
+
+    func unfollow(_ name: String) {
+        Haptics.tap()
+        graph.follows.unfollow(names: [name])
+        messages.show("You no longer follow \(name)")
+    }
+
+    /** "Follow artist" from a song or album: straight away for one artist, otherwise asks which of the credited ones. */
+    func followArtist(_ track: Track) {
+        let people = Credits.people(track.artist, track.title)
+        guard people.count <= 1 else {
+            ui.followArtist = track
+            return
+        }
+        let name = people.first ?? track.artist
+        Task {
+            do {
+                guard let artist = try await graph.follows.find(name) else {
+                    messages.error("Neither Deezer nor Apple Music knows \(name), so their releases can't be followed.")
+                    return
+                }
+                if !graph.follows.isFollowing(artist) { toggleFollow(artist) }
+            } catch {
+                messages.error("Couldn't look up \(name): \(describe(error))")
+            }
+        }
     }
 
     func unblock(_ name: String) {

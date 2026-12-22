@@ -49,6 +49,7 @@ struct TrackMenuItems: View {
         if track.needsMatch {
             Button { actions.rematch(track) } label: { Label("Find another recording", systemImage: "arrow.triangle.2.circlepath") }
         }
+        FollowMenuItem(track: track)
         Button(role: .destructive) { actions.blockArtist(track) } label: { Label("Block artist…", systemImage: "nosign") }
         if let page = track.pageUrl, let url = URL(string: page) {
             Divider()
@@ -61,6 +62,23 @@ struct TrackMenuItems: View {
             Divider()
             ForEach(extra) { item in
                 Button(role: item.destructive ? .destructive : nil, action: item.action) { Label(item.label, systemImage: item.icon) }
+            }
+        }
+    }
+}
+
+/** "Follow artist" in a menu, or "Follow artist…" when there are several to choose from. */
+struct FollowMenuItem: View {
+    let track: Track
+
+    var body: some View {
+        let graph = AppGraph.shared
+        let people = Credits.people(track.artist, track.title)
+        if people.count == 1, graph.follows.isFollowing(name: people[0]) {
+            Button { graph.actions.unfollow(people[0]) } label: { Label("Unfollow artist", systemImage: "person.badge.minus") }
+        } else if !people.isEmpty {
+            Button { graph.actions.followArtist(track) } label: {
+                Label(people.count == 1 ? "Follow artist" : "Follow artist…", systemImage: "person.badge.plus")
             }
         }
     }

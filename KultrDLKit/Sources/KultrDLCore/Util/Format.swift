@@ -72,6 +72,12 @@ public enum Format {
         }
     }
 
+    /** "22 Dec 2026" for a moment in milliseconds. */
+    public static func date(_ at: Int64) -> String {
+        let day = Day(Date(timeIntervalSince1970: Double(at) / 1000))
+        return "\(day.day) \(months[day.month - 1]) \(day.year)"
+    }
+
     /** "just now", "5 min ago", "3 h ago", "2 days ago"; [at] and [now] in milliseconds. */
     public static func ago(_ at: Int64, now: Int64 = Int64(Date().timeIntervalSince1970 * 1000)) -> String {
         let minutes = (now - at) / 60_000

@@ -19,12 +19,23 @@ public final class CatalogDirectory: ArtistDirectory, @unchecked Sendable {
     public func find(_ name: String) async throws -> ArtistRef? {
         let key = Credits.key(name)
         if key.isEmpty { return nil }
-        if useDeezer() {
-            // The same name, and the best-known artist of that name.
-            let same = try await deezer.searchArtists(name).filter { Credits.key($0.name) == key }
-            if let best = same.max(by: { $0.fans < $1.fans }) { return best }
-        }
+        if useDeezer(), let best = try await onDeezer(name) { return best }
         return try await apple.searchArtists(name).first { Credits.key($0.name) == key }
+    }
+
+    /** The same name, and the best-known artist of that name. */
+    private func onDeezer(_ name: String, gentle: Bool = false) async throws -> ArtistRef? {
+        let key = Credits.key(name)
+        return try await deezer.searchArtists(name, gentle: gentle).filter { Credits.key($0.name) == key }.max { $0.fans < $1.fans }
+    }
+
+    /**
+     * [find] for hundreds of artists in the background: on one catalogue
+     * only, because Apple Music turns away more than a few requests a minute.
+     */
+    public func findQuietly(_ name: String) async throws -> ArtistRef? {
+        if Credits.key(name).isEmpty { return nil }
+        return useDeezer() ? try await onDeezer(name, gentle: true) : try await find(name)
     }
 
     public func releases(_ artist: ArtistRef) async throws -> [TrackCollection] {
@@ -44,9 +55,9 @@ public final class CatalogDirectory: ArtistDirectory, @unchecked Sendable {
      * is, for artists the user follows. With Deezer switched off, an artist
      * followed there is looked up on Apple Music by name.
      */
-    public func discography(_ artist: ArtistRef) async throws -> [TrackCollection] {
+    public func discography(_ artist: ArtistRef, gentle: Bool = false) async throws -> [TrackCollection] {
         if let id = artist.id.dropPrefix("deezer:") {
-            if useDeezer() { return try await deezer.discography(id, artistName: artist.name) }
+            if useDeezer() { return try await deezer.discography(id, artistName: artist.name, gentle: gentle) }
             let key = Credits.key(artist.name)
             let same = try await apple.searchArtists(artist.name).first { Credits.key($0.name) == key }
             guard let other = same?.id.dropPrefix("apple:") else { return [] }

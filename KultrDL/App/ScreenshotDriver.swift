@@ -62,6 +62,40 @@ enum ScreenshotDriver {
         }
     }
 
+    private static func follow(_ graph: AppGraph) async {
+        guard graph.follows.isEmpty else { return }
+        for name in query("KULTRDL_FOLLOW", "Taylor Swift|Drake|Bad Bunny|David Guetta|Armin van Buuren").split(separator: "|").map(String.init) {
+            if let artist = try? await graph.follows.find(name) { graph.follows.follow(artist) }
+        }
+    }
+
+    private static func following(_ graph: AppGraph) async -> String {
+        // Three months, so that there is something to show whenever this runs.
+        graph.settings.update { $0.releaseWindowDays = 90 }
+        await follow(graph)
+        await graph.follows.check(force: true)
+        let follows = graph.follows
+        var note = "\(follows.artists.count) followed, \(follows.releases.count) new releases"
+        guard let first = follows.releases.first else { return note }
+        note += ": " + follows.releases.prefix(6).map { "\($0.artist) – \($0.collection.title) (\($0.collection.releaseDate ?? "?"))" }.joined(separator: ", ")
+
+        // The same release forgotten and asked about again: that is news.
+        graph.recommender.forgetSeen(first.key)
+        follows.forgetChecks()
+        await follows.check()
+        note += "; told: \(graph.recommender.lastTold.isEmpty ? "nothing" : graph.recommender.lastTold)"
+
+        // The button on a short release: its songs found and downloaded.
+        let single = follows.releases.first { $0.reason != "Album" } ?? first
+        follows.download([single.page])
+        for _ in 0..<150 {
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+            let state = follows.state(single.page)
+            if state == .done || state == .none { break }
+        }
+        return note + "; download of \(single.collection.title): \(follows.state(single.page))"
+    }
+
     private static func open(_ screen: String, _ graph: AppGraph) async -> String {
         let actions = graph.actions
         switch screen {
@@ -141,6 +175,19 @@ enum ScreenshotDriver {
             }
             try? await Task.sleep(nanoseconds: 3_000_000_000)
             return note
+        case "following":
+            // Artists followed for real, their newest release downloaded with its button, and an alert for a release made new again.
+            let note = await following(graph)
+            actions.openLibrary(.following)
+            return note
+        case "artist":
+            await follow(graph)
+            guard let artist = graph.follows.artists.first else { return "no one to open" }
+            actions.selectTab(.home)
+            actions.openArtist(artist.ref)
+            let found = (try? await graph.follows.discography(artist.ref)) ?? []
+            let newest = found.prefix(3).map { "\($0.releaseDate ?? "?") \($0.title)" }.joined(separator: ", ")
+            return "\(artist.name): \(found.count) releases; newest \(newest)"
         case "recommendations":
             actions.selectTab(.settings)
             graph.ui.setPath([.recommendations], for: .settings)

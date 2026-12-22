@@ -117,6 +117,7 @@ jobs:
             export SIMCTL_CHILD_KULTRDL_LIKES="Kevin MacLeod|Josh Woodward|Chris Zabriskie"
             export SIMCTL_CHILD_KULTRDL_FOUND="Scott Buckley"
             export SIMCTL_CHILD_KULTRDL_ALBUM="Scott Buckley"
+            export SIMCTL_CHILD_KULTRDL_FOLLOW="Scott Buckley|Kevin MacLeod|Josh Woodward|Chris Zabriskie"
           fi
           set -x
           mkdir -p shots
@@ -160,10 +161,12 @@ jobs:
             xcrun simctl shutdown "$UDID" || true
           }
           if [ -n "$STORE" ]; then
-            shoot 26 "" home found album player mini library
+            shoot 26 "" home found album player mini library following artist
             exit 0
           fi
-          shoot 26 "" home
+          shoot 26 "" home search found album player mini library following artist downloads settings appearance servers whatsnew foryou mix recommendations navidrome navidrome-listener karousel
+          shoot 18 "ios18-" home found mini following
+          LOOK=light shoot 26 "light-" home found player whatsnew following artist
 
       # Home's Paste button, tapped for real: it only hands over what another
       # app copied, and only for a real tap (.github/pastecheck).

@@ -47,6 +47,23 @@ struct RecommendationSettings: View {
                     hint: "“For you” on Home: new releases, mixes and albums, worked out on this phone once a day."
                 )
             }
+            Section {
+                Picker("Alerts", selection: Binding(get: { s.releaseAlerts }, set: { value in
+                    change { $0.releaseAlerts = value }
+                    if value != .off { askForNotifications() }
+                })) {
+                    ForEach(ReleaseAlerts.allCases, id: \.self) { Text($0.label).tag($0) }
+                }
+                Picker("Counts as new for", selection: binding({ $0.releaseWindowDays }, { $0.releaseWindowDays = $1 })) {
+                    Text("2 weeks").tag(14)
+                    Text("1 month").tag(30)
+                    Text("3 months").tag(90)
+                }
+            } header: {
+                Text("New releases")
+            } footer: {
+                Text("A notification when artists you follow or play release something new. Follow artists from search, an album or any song's menu; the ones you play most are checked every day, the others every three days.")
+            }
             if s.suggestions {
                 Section {
                     VStack(alignment: .leading, spacing: 6) {
@@ -66,24 +83,6 @@ struct RecommendationSettings: View {
                     Text("Familiar or new")
                 } footer: {
                     Text("How much of each mix is music you know, and how much is new to you.")
-                }
-
-                Section {
-                    Picker("Alerts", selection: Binding(get: { s.releaseAlerts }, set: { value in
-                        change { $0.releaseAlerts = value }
-                        if value != .off { askForNotifications() }
-                    })) {
-                        ForEach(ReleaseAlerts.allCases, id: \.self) { Text($0.label).tag($0) }
-                    }
-                    Picker("Counts as new for", selection: binding({ $0.releaseWindowDays }, { $0.releaseWindowDays = $1 })) {
-                        Text("2 weeks").tag(14)
-                        Text("1 month").tag(30)
-                        Text("3 months").tag(90)
-                    }
-                } header: {
-                    Text("New releases")
-                } footer: {
-                    Text("A notification when artists you play release something new.")
                 }
 
                 Section {
@@ -173,22 +172,23 @@ struct RecommendationSettings: View {
                         }
                     }
                 }
-
-                Section {
-                    SettingToggle(
-                        "Update on Wi-Fi only",
-                        isOn: Binding(get: { s.suggestionsOnWifiOnly }, set: { on in
-                            change { $0.suggestionsOnWifiOnly = on }
-                            recommender.schedule()
-                        })
-                    )
-                    SettingToggle(
-                        "Update only while charging",
-                        isOn: Binding(get: { s.suggestionsWhileCharging }, set: { on in
-                            change { $0.suggestionsWhileCharging = on }
-                            recommender.schedule()
-                        })
-                    )
+            }
+            Section {
+                SettingToggle(
+                    "Update on Wi-Fi only",
+                    isOn: Binding(get: { s.suggestionsOnWifiOnly }, set: { on in
+                        change { $0.suggestionsOnWifiOnly = on }
+                        recommender.schedule()
+                    })
+                )
+                SettingToggle(
+                    "Update only while charging",
+                    isOn: Binding(get: { s.suggestionsWhileCharging }, set: { on in
+                        change { $0.suggestionsWhileCharging = on }
+                        recommender.schedule()
+                    })
+                )
+                if s.suggestions {
                     Button {
                         updateNow()
                     } label: {
@@ -199,9 +199,9 @@ struct RecommendationSettings: View {
                         }
                     }
                     .disabled(updating)
-                } footer: {
-                    Text("iOS decides when background updates run; suggestions also update when you open Home and they're a day old.")
                 }
+            } footer: {
+                Text("iOS decides when background updates run. New releases and suggestions also update when you open KultrDL and they're out of date.")
             }
         }
         .navigationTitle("Recommendations")

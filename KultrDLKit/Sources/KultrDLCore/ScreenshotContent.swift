@@ -39,6 +39,7 @@ public enum ScreenshotContent {
         guard artists != nil else { return feed }
         var feed = feed
         feed.releases = feed.releases.filter { allows(artist: $0.artist) }
+        feed.similarReleases = feed.similarReleases.filter { allows(artist: $0.artist) }
         feed.albums = feed.albums.filter { allows(artist: $0.artist) }
         feed.missing = feed.missing.filter { allows(artist: $0.artist) }
         feed.rediscover = feed.rediscover.filter(allows)

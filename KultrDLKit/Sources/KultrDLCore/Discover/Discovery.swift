@@ -1,7 +1,7 @@
 import Foundation
 
 /** An artist as a catalogue knows them ("deezer:27", "apple:5468295"). */
-public struct ArtistRef: Codable, Hashable, Sendable {
+public struct ArtistRef: Codable, Hashable, Sendable, Identifiable {
     public var id: String
     public var name: String
     public var fans: Int64
@@ -82,6 +82,8 @@ public struct Played: Sendable {
  */
 public final class Discovery: @unchecked Sendable {
     public static let mixSize = 30
+    /** No more new releases than this on the page, the newest. */
+    public static let mostReleases = 100
 
     public struct Input: Sendable {
         public var profile: TasteProfile
@@ -94,6 +96,8 @@ public final class Discovery: @unchecked Sendable {
         public var releaseWindowDays: Int
         public var today: Day
         public var seedCount: Int
+        /** Recent releases by artists beyond the seeds, by artist key, from [ReleaseScout]. */
+        public var recent: [String: [TrackCollection]]
         /** Ready-made mixes from elsewhere (ListenBrainz's weekly playlists). */
         public var extraMixes: [Mix]
         /** Milliseconds since 1970. */
@@ -108,6 +112,7 @@ public final class Discovery: @unchecked Sendable {
             releaseWindowDays: Int = 30,
             today: Day = .today(),
             seedCount: Int = 25,
+            recent: [String: [TrackCollection]] = [:],
             extraMixes: [Mix] = [],
             now: Int64 = Int64(Date().timeIntervalSince1970 * 1000)
         ) {
@@ -119,6 +124,7 @@ public final class Discovery: @unchecked Sendable {
             self.releaseWindowDays = releaseWindowDays
             self.today = today
             self.seedCount = seedCount
+            self.recent = recent
             self.extraMixes = extraMixes
             self.now = now
         }
@@ -209,7 +215,11 @@ public final class Discovery: @unchecked Sendable {
         let rules = base.withGenres(profileGenres.merging(genres) { _, new in new })
         let byKey = Dictionary(seeds.map { ($0.key, $0) }, uniquingKeysWith: { a, _ in a })
 
-        let newReleases = pickNewReleases(releaseLists, byKey, input, rules)
+        var known = releaseLists.compactMap { key, list in byKey[key].map { ($0, list) } }
+        for (key, list) in input.recent.sorted(by: { $0.key < $1.key }) where refs[key] == nil {
+            if let artist = input.profile.get(key) { known.append((artist, list)) }
+        }
+        let newReleases = Self.newReleases(known, owned: input.owned, rules: rules, windowDays: input.releaseWindowDays, today: input.today)
         let missing = pickMissing(releaseLists, byKey, input, rules)
 
         // Similar artists, new to the user, weighted by how much they like the artists they resemble.
@@ -223,6 +233,12 @@ public final class Discovery: @unchecked Sendable {
         for (id, list) in await parallelMap(Array(topSimilar.prefix(12)), { s in
             (s.ref.id, await self.fetch(run, "albums of \(s.ref.name)") { try await self.directory.bestAlbums(s.ref, limit: 2) } ?? [])
         }) { similarAlbums[id] = list }
+
+        // What similar artists released lately: new music by artists new to the user.
+        let similarLists = await parallelMap(similar) { s in
+            (s, await self.fetch(run, "releases of \(s.ref.name)") { try await self.directory.releases(s.ref) } ?? [])
+        }
+        let similarReleases = pickSimilarReleases(similarLists, newReleases, input, rules)
 
         // Songs of the seed artists the user doesn't have yet: familiar artists, new songs.
         let strongest = seedsWithRefs.sorted { $0.score > $1.score }.prefix(10)
@@ -247,10 +263,11 @@ public final class Discovery: @unchecked Sendable {
 
         let rediscover = rediscover(input, rules)
         let offline = run.successes == 0 && run.failures > 0
-        log("Feed: \(newReleases.count) new releases, \(mixes.count) mixes, \(albums.count) albums, \(missing.count) missing, \(rediscover.count) to rediscover\(offline ? " (offline)" : "")")
+        log("Feed: \(newReleases.count) new releases and \(similarReleases.count) by similar artists, \(mixes.count) mixes, \(albums.count) albums, \(missing.count) missing, \(rediscover.count) to rediscover\(offline ? " (offline)" : "")")
         return Feed(
             builtAt: input.now,
             releases: newReleases,
+            similarReleases: similarReleases,
             mixes: mixes.filter { !$0.tracks.isEmpty },
             albums: albums,
             missing: missing,
@@ -280,19 +297,25 @@ public final class Discovery: @unchecked Sendable {
         }
     }
 
-    private func pickNewReleases(_ releases: [(String, [TrackCollection])], _ seeds: [String: ArtistScore], _ input: Input, _ rules: Rules) -> [Pick] {
-        let from = input.today.adding(days: -input.releaseWindowDays)
-        let until = input.today.adding(days: 1)
+    /** What [artists] released in the last [windowDays] that the user doesn't have, newest first. */
+    public static func newReleases(
+        _ artists: [(ArtistScore, [TrackCollection])],
+        owned: Owned,
+        rules: Rules,
+        windowDays: Int,
+        today: Day = .today()
+    ) -> [Pick] {
+        let from = today.adding(days: -windowDays)
+        let until = today.adding(days: 1)
         var found: [(Day, Double, Int, Pick)] = []
-        for (key, list) in releases {
-            guard let seed = seeds[key] else { continue }
+        for (artist, list) in artists {
             for c in list {
                 guard let date = Day(c.releaseDate), date >= from, date <= until else { continue }
                 var withArtist = c
-                withArtist.subtitle = c.subtitle ?? seed.name
-                if input.owned.hasAlbum(withArtist.subtitle, c.title) || !rules.allows(withArtist) { continue }
-                let pick = Pick(withArtist, artist: seed.name, reason: Self.kindLabel(c.recordType), key: Keys.album(withArtist.subtitle, c.title))
-                found.append((date, seed.score, found.count, pick))
+                withArtist.subtitle = c.subtitle ?? artist.name
+                if owned.hasAlbum(withArtist.subtitle, c.title) || !rules.allows(withArtist) { continue }
+                let pick = Pick(withArtist, artist: artist.name, reason: kindLabel(c.recordType), key: Keys.album(withArtist.subtitle, c.title))
+                found.append((date, artist.score, found.count, pick))
             }
         }
         let sorted = found.sorted { a, b in
@@ -300,7 +323,23 @@ public final class Discovery: @unchecked Sendable {
             if a.1 != b.1 { return a.1 > b.1 }
             return a.2 < b.2
         }
-        return Array(sorted.map(\.3).distinct { $0.key }.prefix(40))
+        return Array(sorted.map(\.3).distinct { $0.key }.prefix(mostReleases))
+    }
+
+    /** New releases by artists like the user's: at most two each, newest first, without what is among [already]. */
+    private func pickSimilarReleases(_ lists: [(Similar, [TrackCollection])], _ already: [Pick], _ input: Input, _ rules: Rules) -> [Pick] {
+        var picks: [Pick] = []
+        for (similar, list) in lists {
+            let artist = ArtistScore(key: Credits.key(similar.ref.name), name: similar.ref.name, score: similar.score, genres: [])
+            let new = Self.newReleases([(artist, list)], owned: input.owned, rules: rules, windowDays: input.releaseWindowDays, today: input.today)
+            picks += new.prefix(2).map { pick in
+                var pick = pick
+                pick.reason = "Like \(similar.because)"
+                return pick
+            }
+        }
+        let shown = Set(already.map(\.key))
+        return ReleaseScout.merge([], picks.filter { !shown.contains($0.key) }, limit: 40)
     }
 
     private func pickMissing(_ releases: [(String, [TrackCollection])], _ seeds: [String: ArtistScore], _ input: Input, _ rules: Rules) -> [Pick] {

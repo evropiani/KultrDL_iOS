@@ -52,6 +52,8 @@ public struct Feed: Codable, Hashable, Sendable {
     /** Milliseconds since 1970. */
     public var builtAt: Int64
     public var releases: [Pick]
+    /** New releases by artists like the user's. */
+    public var similarReleases: [Pick]
     public var mixes: [Mix]
     public var albums: [Pick]
     public var missing: [Pick]
@@ -64,6 +66,7 @@ public struct Feed: Codable, Hashable, Sendable {
     public init(
         builtAt: Int64 = 0,
         releases: [Pick] = [],
+        similarReleases: [Pick] = [],
         mixes: [Mix] = [],
         albums: [Pick] = [],
         missing: [Pick] = [],
@@ -73,6 +76,7 @@ public struct Feed: Codable, Hashable, Sendable {
     ) {
         self.builtAt = builtAt
         self.releases = releases
+        self.similarReleases = similarReleases
         self.mixes = mixes
         self.albums = albums
         self.missing = missing
@@ -81,12 +85,28 @@ public struct Feed: Codable, Hashable, Sendable {
         self.offline = offline
     }
 
-    public var isEmpty: Bool { releases.isEmpty && mixes.isEmpty && albums.isEmpty && missing.isEmpty && rediscover.isEmpty }
+    enum CodingKeys: String, CodingKey { case builtAt, releases, similarReleases, mixes, albums, missing, rediscover, seeds, offline }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        builtAt = try c.decodeIfPresent(Int64.self, forKey: .builtAt) ?? 0
+        releases = try c.decodeIfPresent([Pick].self, forKey: .releases) ?? []
+        similarReleases = try c.decodeIfPresent([Pick].self, forKey: .similarReleases) ?? []
+        mixes = try c.decodeIfPresent([Mix].self, forKey: .mixes) ?? []
+        albums = try c.decodeIfPresent([Pick].self, forKey: .albums) ?? []
+        missing = try c.decodeIfPresent([Pick].self, forKey: .missing) ?? []
+        rediscover = try c.decodeIfPresent([Track].self, forKey: .rediscover) ?? []
+        seeds = try c.decodeIfPresent([String].self, forKey: .seeds) ?? []
+        offline = try c.decodeIfPresent(Bool.self, forKey: .offline) ?? false
+    }
+
+    public var isEmpty: Bool { releases.isEmpty && similarReleases.isEmpty && mixes.isEmpty && albums.isEmpty && missing.isEmpty && rediscover.isEmpty }
 
     /** The same feed with anything now blocked or dismissed left out. */
     public func filtered(_ rules: Rules) -> Feed {
         var f = self
         f.releases = releases.filter { rules.allows($0) }
+        f.similarReleases = similarReleases.filter { rules.allows($0) }
         f.albums = albums.filter { rules.allows($0) }
         f.missing = missing.filter { rules.allows($0) }
         f.mixes = mixes.map { m in

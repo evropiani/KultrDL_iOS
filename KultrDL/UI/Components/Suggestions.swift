@@ -16,6 +16,7 @@ struct SuggestionMenuItems: View {
         let actions = AppGraph.shared.actions
         Button { actions.like(key, artist: artist, label: label) } label: { Label("More like this", systemImage: "hand.thumbsup") }
         Button { actions.dismiss(key, artist: artist, label: label) } label: { Label("Not interested", systemImage: "hand.thumbsdown") }
+        FollowMenuItem(track: Track(id: "", source: .web, title: "", artist: artist))
         Button(role: .destructive) {
             actions.blockArtist(Track(id: "", source: .web, title: "", artist: artist))
         } label: { Label("Never this artist…", systemImage: "nosign") }
@@ -47,12 +48,17 @@ struct PickCard: View {
     @Environment(\.kultr) private var theme
     let pick: Pick
     var showDate = false
+    /** With a button on the cover that downloads it. */
+    var download = false
 
     var body: some View {
         let c = pick.collection
         let line = showDate ? [pick.reason, Format.released(c.releaseDate)].compactMap { $0 }.joined(separator: " · ") : pick.reason
         VStack(alignment: .leading, spacing: 0) {
             ArtworkFill(url: c.artworkUrl, label: c.title)
+                .overlay(alignment: .bottomTrailing) {
+                    if download { ReleaseDownloadButton(release: pick.page, onCover: true) }
+                }
             Spacer().frame(height: 8)
             Text(c.title)
                 .font(KFont.bodyMedium.weight(.semibold))
@@ -81,7 +87,7 @@ struct PickCard: View {
                 }
             }
         }
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: download ? .contain : .combine)
         .accessibilityHint("Opens the album")
     }
 }

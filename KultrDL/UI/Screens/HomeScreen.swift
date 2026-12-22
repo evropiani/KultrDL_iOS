@@ -28,6 +28,9 @@ struct HomeScreen: View {
                 }
                 .padding(.vertical, 8)
 
+                if !graph.follows.isEmpty {
+                    FollowedReleasesSection()
+                }
                 if graph.settings.settings.suggestions {
                     ForYouSection()
                         .padding(.top, 4)
@@ -128,13 +131,12 @@ private struct LinkCard: View {
                     .font(KFont.bodyMedium)
                     .foregroundStyle(c.ink2)
                     .fixedSize(horizontal: false, vertical: true)
-                PasteButton(payloadType: String.self) { strings in
-                    let text = strings.joined(separator: " ")
+                PasteButton(supportedContentTypes: Pasted.types) { items in
                     Task { @MainActor in
-                        if let link = Links.find(text) {
+                        if let link = await Pasted.link(items) {
                             AppGraph.shared.actions.search(link)
                         } else {
-                            AppGraph.shared.messages.show("There's no link on the clipboard.")
+                            AppGraph.shared.messages.show("What you copied has no link in it. Copy a song's, album's or playlist's link and try again.")
                         }
                     }
                 }

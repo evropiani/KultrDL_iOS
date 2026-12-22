@@ -68,6 +68,15 @@ struct CollectionScreen: View {
                             Pill("Keep updated", icon: "arrow.triangle.2.circlepath") { actions.followMix(mix) }
                         }
                         Pill("Download all", icon: "arrow.down.circle", enabled: !c.tracks.isEmpty) { actions.download(c.tracks) }
+                        if c.kind == .album, let by = c.subtitle, !by.isEmpty, Credits.key(by) != "various artists" {
+                            if graph.follows.isFollowing(name: by) {
+                                Pill("Following", icon: "checkmark") { actions.unfollow(by) }
+                            } else {
+                                Pill("Follow artist", icon: "person.badge.plus") {
+                                    actions.followArtist(Track(id: "", source: .web, title: "", artist: by))
+                                }
+                            }
+                        }
                         if actions.canDownloadToNavidrome {
                             Pill("Download to Navidrome", icon: "externaldrive.badge.icloud", enabled: !c.tracks.isEmpty) { actions.downloadToNavidrome(c.tracks) }
                         }

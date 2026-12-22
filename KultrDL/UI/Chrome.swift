@@ -69,6 +69,14 @@ struct MainUI: View {
                 .presentationDetents([.medium, .large])
                 .presentationBackground(.regularMaterial)
         }
+        .sheet(isPresented: Binding(get: { ui.followArtist != nil }, set: { if !$0 { ui.followArtist = nil } })) {
+            if let track = ui.followArtist {
+                FollowArtistSheet(track: track) { ui.followArtist = nil }
+                    .environment(\.kultr, theme)
+                    .presentationDetents([.medium, .large])
+                    .presentationBackground(.regularMaterial)
+            }
+        }
         .sheet(isPresented: Binding(get: { ui.blockArtist != nil }, set: { if !$0 { ui.blockArtist = nil } })) {
             if let track = ui.blockArtist {
                 BlockArtistSheet(track: track) { ui.blockArtist = nil }
@@ -507,6 +515,7 @@ private struct RouteView: View {
         case .library(let tab): LibraryScreen(initialTab: tab, isRoot: false)
         case .collection(let id): CollectionScreen(id: id)
         case .playlist(let id): PlaylistScreen(id: id)
+        case .artist(let id): ArtistScreen(id: id)
         case .servers: ServersScreen()
         case .server(let id): ServerEditorScreen(id: id)
         case .navidrome: NavidromeScreen()

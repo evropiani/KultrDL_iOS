@@ -128,6 +128,16 @@ final class LinksTests: XCTestCase {
         XCTAssertEqual(Links.find("Listen: https://open.spotify.com/track/abc."), "https://open.spotify.com/track/abc")
         XCTAssertTrue(Links.isShortLink("https://spotify.link/xyz"))
         XCTAssertTrue(Links.isLink("https://tidal.com/track/1"))
+        // As clipboards have it: UTF-8, UTF-16 either way round, or in a property list.
+        let link = "https://open.spotify.com/track/abc?si=1"
+        XCTAssertEqual(Links.find(in: Data(link.utf8)), link)
+        XCTAssertEqual(Links.find(in: "Listen: \(link)".data(using: .utf16)!), link)
+        XCTAssertEqual(Links.find(in: link.data(using: .utf16LittleEndian)!), link)
+        XCTAssertEqual(Links.find(in: link.data(using: .utf16BigEndian)!), link)
+        let list = try! PropertyListSerialization.data(fromPropertyList: [link, "", ["a": "b"]] as [Any], format: .binary, options: 0)
+        XCTAssertEqual(Links.find(in: list), link)
+        XCTAssertNil(Links.find(in: Data("daft punk".utf8)))
+        XCTAssertNil(Links.find(in: Data()))
         XCTAssertFalse(Links.isLink("daft punk"))
         XCTAssertTrue(Links.isAudioFile("https://example.org/a/song.mp3?x=1"))
     }

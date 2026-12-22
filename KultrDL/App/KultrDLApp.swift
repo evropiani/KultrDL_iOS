@@ -61,7 +61,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
             graph.library.checkFiles()
             graph.downloads.start()
             graph.updateEngineIfDue()
+            // KultrDL often stays open for days, with Home on screen: look again on coming back to it.
             graph.follows.checkIfStale()
+            graph.recommender.refreshIfStale()
         }
     }
 

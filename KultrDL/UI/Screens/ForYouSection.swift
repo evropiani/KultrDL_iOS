@@ -64,9 +64,16 @@ private struct Shelves: View {
 
     var body: some View {
         let actions = AppGraph.shared.actions
-        if !feed.releases.isEmpty {
+        // By artists followed, they are in their own section above.
+        let followed = Set(AppGraph.shared.follows.releases.map(\.key))
+        let releases = feed.releases.filter { !followed.contains($0.key) }
+        if !releases.isEmpty {
             SectionHeader("New releases")
-            Shelf(items: feed.releases) { PickCard(pick: $0, showDate: true) }
+            Shelf(items: releases) { PickCard(pick: $0, showDate: true, download: true) }
+        }
+        if !feed.similarReleases.isEmpty {
+            SectionHeader("New from similar artists")
+            Shelf(items: feed.similarReleases) { PickCard(pick: $0, showDate: true, download: true) }
         }
         if !feed.mixes.isEmpty {
             SectionHeader("Made for you")

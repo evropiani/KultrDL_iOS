@@ -11,8 +11,8 @@ public final class Deezer: @unchecked Sendable {
         self.http = http
     }
 
-    public func searchArtists(_ name: String) async throws -> [ArtistRef] {
-        try await get("search/artist?q=\(name.urlQueryEncoded)&limit=8")["data"].array.compactMap(Self.parseArtist)
+    public func searchArtists(_ name: String, gentle: Bool = false) async throws -> [ArtistRef] {
+        try await get("search/artist?q=\(name.urlQueryEncoded)&limit=8", gentle: gentle)["data"].array.compactMap(Self.parseArtist)
     }
 
     /** An artist's albums, EPs and singles, newest first. */
@@ -24,12 +24,12 @@ public final class Deezer: @unchecked Sendable {
     }
 
     /** The whole discography, page by page: Deezer doesn't promise that the newest are on the first one. */
-    public func discography(_ artistId: String, artistName: String, most: Int = 500) async throws -> [TrackCollection] {
+    public func discography(_ artistId: String, artistName: String, most: Int = 500, gentle: Bool = false) async throws -> [TrackCollection] {
         let names = await genres()
         var albums: [TrackCollection] = []
         var index = 0
         while index < most {
-            let page = try await get("artist/\(artistId)/albums?limit=100&index=\(index)")
+            let page = try await get("artist/\(artistId)/albums?limit=100&index=\(index)", gentle: gentle)
             let rows = page["data"].array
             albums += rows.compactMap { Self.parseArtistAlbum($0, artistName: artistName, genres: names) }
             index += 100
@@ -90,8 +90,9 @@ public final class Deezer: @unchecked Sendable {
         try await get("chart/0/tracks?limit=30")["data"].array.compactMap { Self.parseTrack($0, album: nil) }
     }
 
-    private func get(_ path: String) async throws -> JSON {
-        await pace.wait()
+    /** [gentle]: work in the background, which leaves room for what the user is waiting for. */
+    private func get(_ path: String, gentle: Bool = false) async throws -> JSON {
+        await pace.wait(gentle: gentle)
         var json = try await http.getJSON("https://api.deezer.com/\(path)")
         // Error 4 is Deezer's "too many requests": wait and ask once more.
         if json["error"]?["code"].int64 == 4 {
@@ -106,13 +107,15 @@ public final class Deezer: @unchecked Sendable {
     private actor Pace {
         private static let window: TimeInterval = 5
         private static let most = 35
+        private static let mostGentle = 25
         private var recent: [Date] = []
 
-        func wait() async {
+        func wait(gentle: Bool) async {
+            let most = gentle ? Self.mostGentle : Self.most
             while true {
                 let now = Date()
                 recent.removeAll { now.timeIntervalSince($0) > Self.window }
-                if recent.count < Self.most {
+                if recent.count < most {
                     recent.append(now)
                     return
                 }

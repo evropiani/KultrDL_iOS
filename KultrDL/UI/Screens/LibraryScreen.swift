@@ -14,7 +14,7 @@ private struct PagerOffsetKey: PreferenceKey {
 }
 
 /**
- * Favourites, saved tracks, playlists, downloads and history as pages you
+ * Favourites, saved tracks, playlists, artists followed, downloads and history as pages you
  * swipe through; the underline follows your finger.
  */
 struct LibraryScreen: View {
@@ -92,6 +92,8 @@ struct LibraryScreen: View {
             }
         case .playlists:
             PlaylistsPage()
+        case .following:
+            FollowingPage()
         case .downloaded:
             TrackListPage(tracks: library.downloaded.map { $0.track }, icon: "arrow.down.circle.fill", emptyTitle: "No downloads yet", emptyMessage: "Downloaded tracks play without a connection, and show in the Files app.", keyPrefix: "dl") { tracks in
                 if !graph.servers.servers.isEmpty {

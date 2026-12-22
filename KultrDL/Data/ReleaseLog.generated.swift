@@ -2,6 +2,31 @@
 
 /** Every released version's notes (Markdown), newest first. */
 let RELEASE_LOG: [(version: String, notes: String)] = [
+    ("1.7.0", ####"""
+Follow the artists you like, see far more of what's new, and paste links again.
+
+## New
+
+- **Follow artists.** Find them in search, on an album or in any song's menu. What they release shows on Home and in Library → **Following**, and the button on the cover downloads the whole release with one tap.
+- **Artist pages.** Tap an artist for everything they've released, each album and single with its own download button.
+- **New from similar artists** on Home: fresh releases by artists like the ones you play.
+
+## Changed
+
+- **New releases finds much more.** It used to ask about only the 25 artists you play most. Now it asks about up to 400: the top ones every day, the others every three days. It also looks when you come back to KultrDL, not only when it starts.
+- **Alerts** cover the artists you follow, even with suggestions turned off.
+- **Backups** include the artists you follow.
+
+## Fixed
+
+- **Paste on Home** finds the link however the other app copied it.
+
+## Install
+
+Download **KultrDL.ipa** below and install it with **Sideloadly** (Windows, Mac), **AltStore** (Windows, Mac) or **Impactor** (Linux) — or with no computer at all, through **SideStore**. It installs over earlier versions and keeps your library. New to this? Follow the step-by-step guide: https://github.com/evropiani/KultrDL_iOS/blob/main/docs/INSTALL.md
+
+Or add the source `https://evropiani.com/apps.json` to AltStore or SideStore, and new versions arrive as updates.
+"""####),
     ("1.6.0", ####"""
 KultrDL tells you what's new after each update, and its new home is evropiani.com.
 
