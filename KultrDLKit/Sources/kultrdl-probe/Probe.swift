@@ -276,6 +276,62 @@ struct Probe {
                 return top.map(\.title).joined(separator: ", ")
             }
         }
+        await check("Artist search, for following") {
+            let found = Following.matching(try await CatalogDirectory(deezer: catalog.deezer, apple: catalog.apple).searchArtists("daft punk one more time"), "daft punk one more time")
+            let byName = Following.matching(try await CatalogDirectory(deezer: catalog.deezer, apple: catalog.apple).searchArtists("daft pun"), "daft pun")
+            guard byName.contains(where: { $0.name == "Daft Punk" && $0.pictureUrl != nil }) else { throw KultrError("not found: \(byName.map(\.name))") }
+            return "“daft pun”: \(byName.map { "\($0.name) (\(Format.short($0.fans)))" }.joined(separator: ", ")); “daft punk one more time”: \(found.map(\.name).joined(separator: ", "))"
+        }
+        await check("New releases by followed artists") {
+            let directory = CatalogDirectory(deezer: catalog.deezer, apple: catalog.apple)
+            var followed: [FollowedArtist] = []
+            for name in ["David Guetta", "Armin van Buuren", "Tiësto", "Snoop Dogg"] {
+                if let artist = try await directory.find(name) { followed.append(FollowedArtist(artist, at: 0)) }
+            }
+            // Long discographies: does the first page hold the newest releases?
+            var pages: [String] = []
+            for artist in followed {
+                let id = String(artist.id.dropFirst("deezer:".count))
+                let first = try await catalog.deezer.artistAlbums(id, artistName: artist.name)
+                let all = try await catalog.deezer.discography(id, artistName: artist.name)
+                let newest = all.prefix(5).filter { a in !first.contains { $0.id == a.id } }.count
+                pages.append("\(artist.name) \(first.count)/\(all.count), \(newest) of the 5 newest not on page one")
+            }
+            let checked = await Following.check(followed, now: 1) { try await directory.discography($0) }
+            let picks = Following.newReleases(followed, checked: checked, windowDays: 90)
+            guard checked.count == followed.count, !picks.isEmpty else { throw KultrError("\(checked.count) of \(followed.count) checked, \(picks.count) releases") }
+            return "\(picks.count) in 3 months: " + picks.prefix(5).map { "\($0.artist) – \($0.collection.title) (\($0.reason), \($0.collection.releaseDate ?? "?"))" }.joined(separator: ", ")
+                + "; pages: " + pages.joined(separator: "; ")
+        }
+        await check("How many artists to ask for new releases") {
+            // A listener's artists, stood in for by a few and the artists Deezer relates to them.
+            let directory = CatalogDirectory(deezer: catalog.deezer, apple: catalog.apple)
+            var artists: [ArtistRef] = []
+            for name in ["Daft Punk", "Coldplay", "Drake", "Dua Lipa", "Metallica", "Billie Eilish", "Robin Schulz"] {
+                guard let artist = try await directory.find(name) else { continue }
+                artists.append(artist)
+                artists += try await directory.similar(artist)
+            }
+            artists = artists.distinct { $0.id }.sorted { $0.fans > $1.fans }
+            let start = Date()
+            let checked = await Following.check(artists.map { FollowedArtist($0, at: 0) }, now: 1) { try await directory.releases($0) }
+            let seconds = Date().timeIntervalSince(start)
+            func found(_ n: Int) -> Int {
+                Following.newReleases(artists.prefix(n).map { FollowedArtist($0, at: 0) }, checked: checked, windowDays: 30).count
+            }
+            return "in a month: \(found(25)) by 25 artists, \(found(50)) by 50, \(found(100)) by 100, \(found(artists.count)) by all \(artists.count); asked \(checked.count) in \(String(format: "%.0f", seconds)) s"
+        }
+        await check("Deezer's own new releases") {
+            let json = try await http.getJSON("https://api.deezer.com/editorial/0/releases?limit=50")
+            let rows = json["data"].array
+            return "\(rows.count) of \(json["total"].int64 ?? 0): " + rows.prefix(6).map { "\($0["artist"]?["name"].string ?? "?") – \($0["title"].string ?? "?") (\($0["release_date"].string ?? "?"))" }.joined(separator: ", ")
+        }
+        await check("Followed artists without Deezer") {
+            let directory = CatalogDirectory(deezer: catalog.deezer, apple: catalog.apple, useDeezer: { false })
+            let albums = try await directory.discography(ArtistRef(id: "deezer:27", name: "Daft Punk"))
+            guard albums.count > 5, albums.allSatisfy({ $0.source == .appleMusic }) else { throw KultrError("\(albums.count) albums") }
+            return "\(albums.count) from Apple Music"
+        }
         await check("Apple Music discography") {
             guard let found = try await catalog.apple.searchArtists("Daft Punk").first else { throw KultrError("artist not found") }
             let albums = try await catalog.apple.artistAlbums(String(found.id.dropFirst("apple:".count)))

@@ -28,6 +28,8 @@ public enum ScreenshotContent {
 
     public static func allows(_ collection: TrackCollection) -> Bool { allows(artist: collection.subtitle) }
 
+    public static func filter(_ list: [ArtistRef]) -> [ArtistRef] { list.filter { allows(artist: $0.name) } }
+
     public static func filter(_ results: SearchResults) -> SearchResults {
         guard artists != nil else { return results }
         return SearchResults(tracks: results.tracks.filter(allows), collections: results.collections.filter(allows))

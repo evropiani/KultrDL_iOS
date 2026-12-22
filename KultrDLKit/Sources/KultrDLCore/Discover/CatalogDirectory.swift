@@ -33,6 +33,28 @@ public final class CatalogDirectory: ArtistDirectory, @unchecked Sendable {
         return []
     }
 
+    /** Artists by that name, best match first, for the user to choose from. */
+    public func searchArtists(_ name: String) async throws -> [ArtistRef] {
+        if useDeezer(), let found = try? await deezer.searchArtists(name), !found.isEmpty { return found }
+        return try await apple.searchArtists(name)
+    }
+
+    /**
+     * Everything an artist released, newest first and however long the list
+     * is, for artists the user follows. With Deezer switched off, an artist
+     * followed there is looked up on Apple Music by name.
+     */
+    public func discography(_ artist: ArtistRef) async throws -> [TrackCollection] {
+        if let id = artist.id.dropPrefix("deezer:") {
+            if useDeezer() { return try await deezer.discography(id, artistName: artist.name) }
+            let key = Credits.key(artist.name)
+            let same = try await apple.searchArtists(artist.name).first { Credits.key($0.name) == key }
+            guard let other = same?.id.dropPrefix("apple:") else { return [] }
+            return try await apple.artistAlbums(other)
+        }
+        return try await releases(artist)
+    }
+
     public func bestAlbums(_ artist: ArtistRef, limit: Int) async throws -> [TrackCollection] {
         if let id = artist.id.dropPrefix("deezer:") { return Array(try await deezer.popularAlbums(id, artistName: artist.name).prefix(limit)) }
         if let id = artist.id.dropPrefix("apple:") { return Array(try await apple.artistAlbums(id).filter { $0.recordType == "album" }.prefix(limit)) }

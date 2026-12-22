@@ -258,6 +258,7 @@ final class Downloads {
                         $0.progress = 1
                         $0.message = note
                     }
+                    if job.destination != nil { graph.follows.noteSent(job.trackId) }
                 }
             } catch {
                 let state = self.job(job.trackId)?.state

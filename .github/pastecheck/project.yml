@@ -1,0 +1,25 @@
+# A UI test of its own, outside the app's project: made into an Xcode project
+# by XcodeGen on the CI machine (see "Paste check" in workflows/ios.yml).
+name: PasteCheck
+options:
+  deploymentTarget:
+    iOS: "17.0"
+targets:
+  PasteCheck:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [Tests]
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: app.kultr.dl.pastecheck
+        SWIFT_VERSION: "5.0"
+        CODE_SIGN_IDENTITY: "-"
+        CODE_SIGN_STYLE: Manual
+schemes:
+  PasteCheck:
+    build:
+      targets:
+        PasteCheck: [test]
+    test:
+      targets: [PasteCheck]

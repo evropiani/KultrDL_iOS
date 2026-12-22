@@ -61,6 +61,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
             graph.library.checkFiles()
             graph.downloads.start()
             graph.updateEngineIfDue()
+            graph.follows.checkIfStale()
         }
     }
 

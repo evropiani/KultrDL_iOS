@@ -163,9 +163,36 @@ jobs:
             shoot 26 "" home found album player mini library
             exit 0
           fi
-          shoot 26 "" home search found album player mini library downloads settings appearance servers whatsnew foryou mix recommendations navidrome navidrome-listener karousel
-          shoot 18 "ios18-" home found mini
-          LOOK=light shoot 26 "light-" home found player whatsnew
+          shoot 26 "" home
+
+      # Home's Paste button, tapped for real: it only hands over what another
+      # app copied, and only for a real tap (.github/pastecheck).
+      - name: Paste check
+        if: (github.ref != 'refs/heads/main') && hashFiles('KultrDL.xcodeproj/project.pbxproj') != ''
+        continue-on-error: true
+        timeout-minutes: 15
+        run: |
+          mkdir -p shots
+          command -v xcodegen >/dev/null || brew install --quiet xcodegen
+          UDID=$(xcrun simctl list devices available -j | python3 -c "
+          import json, sys
+          devices = json.load(sys.stdin)['devices']
+          for runtime in sorted((k for k in devices if 'iOS-26' in k), reverse=True):
+              phones = [d for d in devices[runtime] if d['name'].startswith('iPhone') and 'Pro' in d['name'] and 'Max' not in d['name']]
+              if phones:
+                  print(phones[0]['udid']); break
+          ")
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl install "$UDID" build/Build/Products/Debug-iphonesimulator/KultrDL.app
+          (cd .github/pastecheck && xcodegen generate)
+          status=0
+          xcodebuild test -project .github/pastecheck/PasteCheck.xcodeproj -scheme PasteCheck \
+            -destination "id=$UDID" -derivedDataPath build-paste > paste-full.log 2>&1 || status=$?
+          grep -E "PASTECHECK|error:|Test Case|\*\* TEST" paste-full.log > shots/paste.log || tail -60 paste-full.log > shots/paste.log
+          cat shots/paste.log
+          xcrun simctl shutdown "$UDID" || true
+          exit $status
 
       - name: Publish screenshots
         if: always() && (github.ref != 'refs/heads/main' || inputs.screenshots) && hashFiles('KultrDL.xcodeproj/project.pbxproj') != ''

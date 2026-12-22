@@ -23,6 +23,21 @@ public final class Deezer: @unchecked Sendable {
             .sorted { ($0.releaseDate ?? "") > ($1.releaseDate ?? "") }
     }
 
+    /** The whole discography, page by page: Deezer doesn't promise that the newest are on the first one. */
+    public func discography(_ artistId: String, artistName: String, most: Int = 500) async throws -> [TrackCollection] {
+        let names = await genres()
+        var albums: [TrackCollection] = []
+        var index = 0
+        while index < most {
+            let page = try await get("artist/\(artistId)/albums?limit=100&index=\(index)")
+            let rows = page["data"].array
+            albums += rows.compactMap { Self.parseArtistAlbum($0, artistName: artistName, genres: names) }
+            index += 100
+            if rows.isEmpty || Int64(index) >= page["total"].int64 ?? 0 { break }
+        }
+        return albums.distinct { $0.id }.sorted { ($0.releaseDate ?? "") > ($1.releaseDate ?? "") }
+    }
+
     /** The same albums, most loved (by Deezer fans) first; albums only. */
     public func popularAlbums(_ artistId: String, artistName: String) async throws -> [TrackCollection] {
         let names = await genres()

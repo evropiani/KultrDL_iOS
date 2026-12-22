@@ -87,6 +87,13 @@ final class Recommender {
         refreshInBackground()
     }
 
+    /** Artists the user plays a lot and doesn't follow yet, to pick from. */
+    var artistsToFollow: [ArtistRef] {
+        let blocks = graph.taste.blocks
+        let known = (raw?.seeds ?? []).compactMap { cache.artists[Credits.key($0)]?.ref }
+        return ScreenshotContent.filter(known).filter { !blocks.blocksArtist($0.name) && !graph.follows.isFollowing($0) }.distinct { $0.id }
+    }
+
     func refreshInBackground() {
         Task { _ = try? await refresh() }
     }
@@ -154,6 +161,8 @@ final class Recommender {
             }
         }
         let extraMixes = await listenBrainzMixes(s.listenBrainzUser)
+        // Following an artist says as much as "More like this".
+        for artist in graph.follows.artists { outside.append(Signal(artist.name, "", 5)) }
         let rules = self.rules(s)
         let matched = Dictionary(known.compactMap { t in t.matchedUrl.map { (t.id, $0) } }, uniquingKeysWith: { a, _ in a })
 
@@ -210,9 +219,7 @@ final class Recommender {
         Storage.save(kept, Self.feedFile)
         alerts(kept, s, now)
         // Asked when there is something to be told about, while the app is open, rather than at first launch.
-        if !kept.releases.isEmpty, s.releaseAlerts != .off, UIApplication.shared.applicationState == .active, !Self.takingScreenshots {
-            askForNotifications()
-        }
+        if !kept.releases.isEmpty { askAboutAlerts() }
         updateFollowedMixes(kept)
         saveCache()
         print("KultrDL: Recommendations ready: \(kept.releases.count) new releases, \(kept.mixes.count) mixes, \(kept.albums.count) albums, \(kept.missing.count) missing\(daily ? " (daily)" : "")")
@@ -447,12 +454,39 @@ final class Recommender {
 
     // -------------------------------------------------------------- alerts --
 
+    #if DEBUG
+    /** For CI's screenshots: the last notification, and a way to make a release new again. */
+    @ObservationIgnored private(set) var lastTold = ""
+
+    func forgetSeen(_ key: String) { cache.seenReleases[key] = nil }
+    #endif
+
     private func alerts(_ feed: Feed, _ s: Settings, _ now: Int64) {
         let fresh = feed.releases.filter { cache.seenReleases[$0.key] == nil }
-        let firstRun = cache.seenReleases.isEmpty
+        let firstRun = !cache.feedSeen
+        cache.feedSeen = true
         for pick in fresh { cache.seenReleases[pick.key] = now }
         cache.seenReleases = cache.seenReleases.filter { now - $0.value < 200 * Self.day }
-        if firstRun || (fresh.isEmpty && cache.pending.isEmpty) { return }
+        if firstRun { return }
+        tell(fresh, s, now)
+    }
+
+    /**
+     * New releases by artists the user follows, from [Follows]. [known] is
+     * everything they have out, so that none of it is told again, by this or
+     * by the suggestions — also what was out when they were followed.
+     */
+    func announce(_ releases: [Pick], known: [Pick]) {
+        let now = nowMs()
+        let fresh = releases.filter { cache.seenReleases[$0.key] == nil }
+        for pick in known + fresh where cache.seenReleases[pick.key] == nil { cache.seenReleases[pick.key] = now }
+        tell(fresh, graph.settings.settings, now)
+        saveCache()
+    }
+
+    /** As they come, or gathered for the weekly summary. */
+    private func tell(_ fresh: [Pick], _ s: Settings, _ now: Int64) {
+        if fresh.isEmpty && cache.pending.isEmpty { return }
         let items = fresh.map { Alert(key: $0.key, artist: $0.artist, title: $0.collection.title, type: $0.reason) }
         switch s.releaseAlerts {
         case .off:
@@ -475,7 +509,9 @@ final class Recommender {
     /** CI's simulator screenshots (Debug builds) leave the permission prompt out of the pictures. */
     private static var takingScreenshots: Bool { ProcessInfo.processInfo.environment["KULTRDL_SCREEN"] != nil }
 
-    private func askForNotifications() {
+    /** Asked when there is something to be told about, while the app is open. */
+    func askAboutAlerts() {
+        guard graph.settings.settings.releaseAlerts != .off, UIApplication.shared.applicationState == .active, !Self.takingScreenshots else { return }
         Task {
             let center = UNUserNotificationCenter.current()
             let settings = await center.notificationSettings()
@@ -487,17 +523,22 @@ final class Recommender {
 
     private func notify(_ items: [Alert]) {
         let content = UNMutableNotificationContent()
-        content.title = items.count == 1 ? "New from \(items[0].artist)" : "\(items.count) new releases from artists you play"
+        let followed = items.allSatisfy { graph.follows.isFollowing(name: $0.artist) }
+        content.title = items.count == 1 ? "New from \(items[0].artist)" : "\(items.count) new releases from artists you \(followed ? "follow" : "play")"
         content.body = items.count == 1
             ? "\(items[0].title) · \(items[0].type)"
             : items.prefix(5).map { "\($0.artist) – \($0.title)" }.joined(separator: "\n")
         content.sound = .default
         content.userInfo = ["open": "home"]
-        let request = UNNotificationRequest(identifier: "new-releases", content: content, trigger: nil)
+        // Two of a kind, so that neither takes the other's place when both have news on the same day.
+        let request = UNNotificationRequest(identifier: followed ? "followed-releases" : "new-releases", content: content, trigger: nil)
         UNUserNotificationCenter.current().add(request) { error in
             if let error { print("KultrDL: New releases notification: \(error)") }
         }
         print("KultrDL: New releases: \(content.title)")
+        #if DEBUG
+        lastTold = "\(content.title): \(content.body)"
+        #endif
     }
 
     /** Playlists saved from a mix with "Keep updated" get today's songs. */
@@ -516,14 +557,18 @@ final class Recommender {
     func schedule() {
         let s = graph.settings.settings
         let scheduler = BGTaskScheduler.shared
-        guard s.suggestions else {
+        let following = !graph.follows.isEmpty
+        guard s.suggestions || following else {
             scheduler.cancel(taskRequestWithIdentifier: Self.backgroundTaskId)
             return
         }
         let request = BGProcessingTaskRequest(identifier: Self.backgroundTaskId)
         request.requiresNetworkConnectivity = true
         request.requiresExternalPower = s.suggestionsWhileCharging
-        let since = nowMs() - (raw?.builtAt ?? 0)
+        var last = nowMs()
+        if s.suggestions { last = min(last, raw?.builtAt ?? 0) }
+        if following { last = min(last, graph.follows.checkedAt ?? 0) }
+        let since = nowMs() - last
         let wait = max(Double(20 * Self.hour - since) / 1000, 15 * 60)
         request.earliestBeginDate = Date().addingTimeInterval(wait)
         do {
@@ -535,12 +580,18 @@ final class Recommender {
 
     func run(_ task: BGProcessingTask) {
         let s = graph.settings.settings
-        if !s.suggestions || (s.suggestionsOnWifiOnly && graph.network.expensive) || !graph.network.online {
+        let follows = graph.follows
+        if (!s.suggestions && follows.isEmpty) || (s.suggestionsOnWifiOnly && graph.network.expensive) || !graph.network.online {
             task.setTaskCompleted(success: true)
             schedule()
             return
         }
-        let work = Task { () -> Bool in (try? await refresh(daily: true)) != nil }
+        let work = Task { () -> Bool in
+            // The artists followed first: that is a request each, and iOS may cut the rest short.
+            await follows.check()
+            if Task.isCancelled { return false }
+            return s.suggestions ? (try? await refresh(daily: true)) != nil : true
+        }
         task.expirationHandler = {
             work.cancel()
         }
@@ -572,6 +623,8 @@ final class Recommender {
         var seenReleases: [String: Int64] = [:]
         var pending: [Alert] = []
         var lastSummaryAt: Int64 = 0
+        /** The suggestions' releases were noted once: from then on, what is new to them is told. */
+        var feedSeen = false
         var phoneScannedAt: Int64 = 0
         var phoneSongs = 0
         var navidromeSongs = 0
@@ -579,7 +632,7 @@ final class Recommender {
         init() {}
 
         enum CodingKeys: String, CodingKey {
-            case artists, seenReleases, pending, lastSummaryAt, phoneScannedAt, phoneSongs, navidromeSongs
+            case artists, seenReleases, pending, lastSummaryAt, feedSeen, phoneScannedAt, phoneSongs, navidromeSongs
         }
 
         init(from decoder: Decoder) throws {
@@ -588,6 +641,7 @@ final class Recommender {
             seenReleases = c.value(.seenReleases, [:])
             pending = c.value(.pending, [])
             lastSummaryAt = c.value(.lastSummaryAt, 0)
+            feedSeen = c.value(.feedSeen, !seenReleases.isEmpty)
             phoneScannedAt = c.value(.phoneScannedAt, 0)
             phoneSongs = c.value(.phoneSongs, 0)
             navidromeSongs = c.value(.navidromeSongs, 0)

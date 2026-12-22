@@ -510,6 +510,7 @@ private struct BackupSettings: View {
                     settings.lastFmApiKey = ""
                     var file = graph.library.snapshot(settings: settings, servers: graph.servers.servers)
                     file.taste = graph.taste.data
+                    file.following = graph.follows.forBackup
                     file.navidrome = graph.navidrome.config.configured ? graph.navidrome.config : nil
                     do {
                         document = BackupDocument(data: try file.encode())
@@ -520,7 +521,7 @@ private struct BackupSettings: View {
                 }
                 Button("Restore a backup") { importing = true }
             } footer: {
-                Text("Favourites, saved tracks, playlists, history, settings, servers and Navidrome (without passwords), blocked artists and your answers to suggestions, as one file — the same format as KultrDL for Android. Restoring adds to what's here; nothing is removed.")
+                Text("Favourites, saved tracks, playlists, history, settings, servers and Navidrome (without passwords), artists you follow, blocked artists and your answers to suggestions, as one file — the same format as KultrDL for Android. Restoring adds to what's here; nothing is removed.")
             }
             Section {
                 Button("Clear listening history", role: .destructive) { confirmHistory = true }
@@ -553,6 +554,7 @@ private struct BackupSettings: View {
                 let count = graph.library.restore(file)
                 let servers = graph.servers.restore(file.servers)
                 if let taste = file.taste { graph.taste.restore(taste) }
+                if let following = file.following { graph.follows.restore(following) }
                 if var navidrome = file.navidrome, !graph.navidrome.config.configured, navidrome.configured {
                     navidrome.lastSyncAt = 0
                     graph.navidrome.update { $0 = navidrome }

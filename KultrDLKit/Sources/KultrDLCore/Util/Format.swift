@@ -27,6 +27,17 @@ public enum Format {
 
     public static func count(_ n: Int?, _ word: String) -> String { count(n ?? 0, word) }
 
+    /** "950", "12.3K", "4.5M": how many people, short. */
+    public static func short(_ n: Int64) -> String {
+        func tenths(_ unit: Int64, _ letter: String) -> String {
+            let t = n * 10 / unit
+            return t >= 1000 || t % 10 == 0 ? "\(t / 10)\(letter)" : "\(t / 10).\(t % 10)\(letter)"
+        }
+        if n >= 1_000_000 { return tenths(1_000_000, "M") }
+        if n >= 1000 { return tenths(1000, "K") }
+        return "\(max(0, n))"
+    }
+
     public static func bytes(_ n: Int64) -> String {
         let gb = Int64(1) << 30, mb = Int64(1) << 20, kb = Int64(1) << 10
         if n >= gb { return String(format: "%.1f GB", Double(n) / Double(gb)) }

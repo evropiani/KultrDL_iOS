@@ -29,6 +29,7 @@ final class AppGraph {
     private(set) lazy var player = PlayerController(graph: self)
     private(set) lazy var actions = AppActions(graph: self)
     private(set) lazy var recommender = Recommender(graph: self)
+    private(set) lazy var follows = Follows(graph: self)
 
     private init() {
         let shared = settings.shared
@@ -48,7 +49,7 @@ final class AppGraph {
         )
         engine = Engine(http: http)
         finder = StreamFinder(catalog: catalog, youtube: engine.youtube)
-        _ = (resolver, downloads, player, actions, recommender)
+        _ = (resolver, downloads, player, actions, recommender, follows)
         // Navidrome covers are stored without the login; it is added to each request.
         let navidromeClient = navidrome.shared
         ImageLoader.shared.sign = { url in

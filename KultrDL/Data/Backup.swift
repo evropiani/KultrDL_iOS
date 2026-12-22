@@ -20,12 +20,14 @@ struct BackupFile: Codable {
     var servers: [SavedServer] = []
     /** Blocked artists and answers to suggestions. */
     var taste: TasteData?
+    /** The artists followed. */
+    var following: [FollowedArtist]?
     /** The Navidrome connection, without its password. */
     var navidrome: NavidromeConfig?
 
     init() {}
 
-    enum CodingKeys: String, CodingKey { case app, version, exportedAt, settings, tracks, playlists, servers, taste, navidrome }
+    enum CodingKeys: String, CodingKey { case app, version, exportedAt, settings, tracks, playlists, servers, taste, following, navidrome }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -37,6 +39,7 @@ struct BackupFile: Codable {
         playlists = c.value(.playlists, [])
         servers = c.value(.servers, [])
         taste = c.optional(.taste)
+        following = c.optional(.following)
         navidrome = c.optional(.navidrome)
     }
 
