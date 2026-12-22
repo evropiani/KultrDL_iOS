@@ -14,6 +14,8 @@ the same sources, formats and servers, and backups that move between the two.
   <img src="docs/screenshots/library.jpg" width="19%" alt="Library">
 </p>
 
+<p align="center"><sub>Music in the screenshots: Scott Buckley, CC BY 4.0 (<a href="docs/screenshots/CREDITS.md">credits</a>).</sub></p>
+
 ## Features
 
 - **Every source.** Search YouTube Music, YouTube, SoundCloud, Bandcamp,
