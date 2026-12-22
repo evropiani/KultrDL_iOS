@@ -87,9 +87,9 @@ struct HomeScreen: View {
         .task {
             guard charts.isEmpty else { return }
             if let top = try? await graph.catalog.apple.topSongs(limit: 25), !top.isEmpty {
-                charts = top
+                charts = top.filter(ScreenshotContent.allows)
             } else if let top = try? await graph.catalog.deezer.chart() {
-                charts = top
+                charts = top.filter(ScreenshotContent.allows)
             }
         }
         .onAppear { hour = Calendar.current.component(.hour, from: Date()) }

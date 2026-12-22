@@ -112,10 +112,10 @@ jobs:
           STORE: ${{ inputs.screenshots && '1' || '' }}
         run: |
           if [ -n "$STORE" ]; then
-            export SIMCTL_CHILD_KULTRDL_ONLY="Kevin MacLeod|Scott Buckley|Josh Woodward|Chris Zabriskie|Broke For Free|Kai Engel"
+            export SIMCTL_CHILD_KULTRDL_ONLY="Kevin MacLeod|Scott Buckley|Josh Woodward|Chris Zabriskie"
             export SIMCTL_CHILD_KULTRDL_SEED="Scott Buckley"
             export SIMCTL_CHILD_KULTRDL_LIKES="Kevin MacLeod|Josh Woodward|Chris Zabriskie"
-            export SIMCTL_CHILD_KULTRDL_FOUND="Kevin MacLeod"
+            export SIMCTL_CHILD_KULTRDL_FOUND="Scott Buckley"
             export SIMCTL_CHILD_KULTRDL_ALBUM="Scott Buckley"
           fi
           set -x
@@ -159,6 +159,10 @@ jobs:
             xcrun simctl spawn "$UDID" log show --last 20m --style compact --predicate 'process == "KultrDL"' > "shots/${prefix}log.txt" 2>&1 || true
             xcrun simctl shutdown "$UDID" || true
           }
+          if [ -n "$STORE" ]; then
+            shoot 26 "" home found album player mini library
+            exit 0
+          fi
           shoot 26 "" home search found album player mini library downloads settings appearance servers whatsnew foryou mix recommendations navidrome navidrome-listener karousel
           shoot 18 "ios18-" home found mini
           LOOK=light shoot 26 "light-" home found player whatsnew

@@ -2,8 +2,8 @@ import Foundation
 
 /**
  * For CI's simulator screenshots only (Debug builds). With KULTRDL_ONLY set
- * in the environment (artist names, separated by "|"), search results and
- * suggestions keep only those artists, so the pictures show nothing but
+ * in the environment (artist names, separated by "|"), search results,
+ * suggestions and the charts keep only those artists, so the pictures show nothing but
  * freely licensed music (see docs/screenshots/CREDITS.md). Without it,
  * always outside CI, nothing changes.
  */
