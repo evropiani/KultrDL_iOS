@@ -1,0 +1,21 @@
+Test Case '-[PasteCheck.PasteTests testButtonBringsNothing]' started.
+PASTECHECK nothing handed over: button enabled true, hittable true
+PASTECHECK nothing handed over: searched for https://open.spotify.com/track/2cGxRwrMyEAp8dEbuZaVv6
+Test Case '-[PasteCheck.PasteTests testButtonBringsNothing]' passed (18.556 seconds).
+Test Case '-[PasteCheck.PasteTests testLinkCopiedAsBoth]' started.
+PASTECHECK both: button enabled true, hittable true
+PASTECHECK both: searched for https://open.spotify.com/track/2cGxRwrMyEAp8dEbuZaVv6
+Test Case '-[PasteCheck.PasteTests testLinkCopiedAsBoth]' passed (19.092 seconds).
+Test Case '-[PasteCheck.PasteTests testLinkCopiedAsText]' started.
+PASTECHECK text: button enabled true, hittable true
+PASTECHECK text: searched for https://open.spotify.com/track/2cGxRwrMyEAp8dEbuZaVv6
+Test Case '-[PasteCheck.PasteTests testLinkCopiedAsText]' passed (18.071 seconds).
+Test Case '-[PasteCheck.PasteTests testLinkCopiedAsURL]' started.
+PASTECHECK url: button enabled true, hittable true
+PASTECHECK url: searched for https://open.spotify.com/track/2cGxRwrMyEAp8dEbuZaVv6
+Test Case '-[PasteCheck.PasteTests testLinkCopiedAsURL]' passed (16.812 seconds).
+Test Case '-[PasteCheck.PasteTests testLinkInsideAText]' started.
+PASTECHECK sentence: button enabled true, hittable true
+PASTECHECK sentence: searched for https://open.spotify.com/track/2cGxRwrMyEAp8dEbuZaVv6
+Test Case '-[PasteCheck.PasteTests testLinkInsideAText]' passed (17.919 seconds).
+** TEST SUCCEEDED **
