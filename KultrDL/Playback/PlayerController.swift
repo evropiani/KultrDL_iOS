@@ -749,6 +749,7 @@ final class PlayerController {
         if artworkFor == track.artworkUrl, let artwork { info[MPMediaItemPropertyArtwork] = artwork }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
         MPNowPlayingInfoCenter.default().playbackState = state.isPlaying ? .playing : (state.playWhenReady ? .interrupted : .paused)
+        NowPlayingLink.claim()
         if artworkFor != track.artworkUrl {
             artworkFor = track.artworkUrl
             artwork = nil

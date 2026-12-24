@@ -98,6 +98,8 @@ struct Settings: Codable, Equatable {
     var streamQuality: StreamQuality = .high
     /** Karousel: when the queue runs out, similar music keeps playing (the shuffle button's third state). */
     var karousel = false
+    /** Coming back to KultrDL while music plays shows the full player, as a tap on the song in iOS's own player should. */
+    var playerOnReturn = true
     /** The YouTube client tried first; empty picks automatically. */
     var youtubeClient = ""
     var autoUpdateEngine = true
@@ -126,7 +128,7 @@ struct Settings: Codable, Equatable {
     enum CodingKeys: String, CodingKey {
         case theme, accentFromArtwork, accent, reduceMotion, backdropArtwork, look, searchSource, country
         case spotifyClientId, spotifyClientSecret, download, askEachTime, destination, saveToMusic
-        case wifiOnly, embedArtwork, streamQuality, karousel, youtubeClient, autoUpdateEngine, lastEngineCheck
+        case wifiOnly, embedArtwork, streamQuality, karousel, playerOnReturn, youtubeClient, autoUpdateEngine, lastEngineCheck
         case suggestions, discoverLevel, excludedGenres, releaseAlerts, releaseWindowDays, usePhoneMusic, useDeezer
         case useYouTubeRadio, lastFmUser, lastFmApiKey, listenBrainzUser, suggestionsOnWifiOnly, suggestionsWhileCharging
     }
@@ -161,6 +163,7 @@ struct Settings: Codable, Equatable {
         embedArtwork = c.value(.embedArtwork, d.embedArtwork)
         streamQuality = c.value(.streamQuality, d.streamQuality)
         karousel = c.value(.karousel, d.karousel)
+        playerOnReturn = c.value(.playerOnReturn, d.playerOnReturn)
         youtubeClient = c.value(.youtubeClient, d.youtubeClient)
         autoUpdateEngine = c.value(.autoUpdateEngine, d.autoUpdateEngine)
         lastEngineCheck = c.value(.lastEngineCheck, d.lastEngineCheck)

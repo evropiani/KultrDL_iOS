@@ -133,6 +133,31 @@ final class AppActions {
         withAnimation(.easeIn(duration: 0.26)) { ui.playerOpen = false }
     }
 
+    /**
+     * When something from outside (a link, a new-release alert) last opened a
+     * page of its own. iOS can hand it over before it says the app is back,
+     * and the player must not come up over it then.
+     */
+    var openedFromOutside = Date.distantPast
+
+    /**
+     * Back in KultrDL while music plays: the full player, so a tap on the song
+     * on the Lock Screen or in the Dynamic Island lands there. iOS opens the
+     * app for such a tap but doesn't say so, hence on every return. Anything
+     * open on top (a sheet, a dialog) stays as it is.
+     */
+    func cameBack() {
+        let state = graph.player.state
+        guard graph.settings.settings.playerOnReturn, !ui.playerOpen, state.current != nil, state.playWhenReady, !state.ended,
+              Date().timeIntervalSince(openedFromOutside) > 3
+        else { return }
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        guard scenes.flatMap(\.windows).allSatisfy({ $0.rootViewController?.presentedViewController == nil }) else { return }
+        var still = Transaction()
+        still.disablesAnimations = true
+        withTransaction(still) { ui.playerOpen = true }
+    }
+
     /** Switch tabs; choosing the tab you are on goes back to its start page. */
     func selectTab(_ tab: MainTab) {
         if ui.tab == tab {
@@ -160,6 +185,7 @@ final class AppActions {
         }
         let link = Links.find(text) ?? text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !link.isEmpty else { return }
+        openedFromOutside = Date()
         search(link)
     }
 

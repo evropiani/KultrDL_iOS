@@ -44,6 +44,9 @@ struct MainUI: View {
             }
         }
         .animation(theme.ease, value: graph.messages.current)
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
+            graph.actions.cameBack()
+        }
         .onAppear {
             if WhatsNew.isDue() { ui.whatsNew = true }
         }

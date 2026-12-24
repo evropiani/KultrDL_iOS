@@ -274,6 +274,13 @@ private struct PlaybackSettings: View {
             } footer: {
                 Text("Downloaded tracks play from the phone. Downloads always fetch the best audio and convert it to your format.")
             }
+            Section {
+                SettingToggle(
+                    "Open on the player",
+                    isOn: setting({ $0.playerOnReturn }, { $0.playerOnReturn = $1 }),
+                    hint: "Coming back to KultrDL while music plays shows the full player: from the Lock Screen, the Dynamic Island or the Home Screen. Off, KultrDL opens where you left it."
+                )
+            }
         }
         .navigationTitle("Playback")
         .navigationBarTitleDisplayMode(.inline)

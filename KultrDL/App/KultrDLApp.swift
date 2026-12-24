@@ -73,6 +73,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     ) async {
         await MainActor.run {
             let graph = AppGraph.shared
+            graph.actions.openedFromOutside = Date()
             if graph.ui.playerOpen { graph.actions.closePlayer() }
             graph.ui.tab = .home
             graph.ui.setPath([], for: .home)
