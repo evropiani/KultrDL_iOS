@@ -1,0 +1,59 @@
+name: Return
+on:
+  push:
+    branches: [cc/project-thread-7ssk4m]
+permissions:
+  contents: read
+jobs:
+  back:
+    strategy:
+      fail-fast: false
+      matrix:
+        device: [iPhone]
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
+        with: { xcode-version: latest-stable }
+      - name: Build
+        run: |
+          UDID=$(python3 probe/simulator.py ${{ matrix.device }}); echo "UDID=$UDID" >> "$GITHUB_ENV"
+          (xcrun simctl boot "$UDID" || true) &
+          brew install -q xcodegen
+          (cd probe && xcodegen generate)
+          xcodebuild build-for-testing -project probe/Probe.xcodeproj -scheme Probe -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath pbuild ONLY_ACTIVE_ARCH=YES > pbuild.log 2>&1 || { grep -E "error" pbuild.log | head -20; exit 1; }
+          python3 .github/scripts/release-log.py; git status --short
+          xcodebuild build -project KultrDL.xcodeproj -scheme KultrDL -configuration Debug -sdk iphonesimulator \
+            -destination "id=$UDID" -derivedDataPath build -onlyUsePackageVersionsFromResolvedFile CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO > build.log 2>&1 || { grep -E "error:" build.log | head; exit 1; }
+          grep -E "warning:.*(NowPlayingLink|AppUI|Chrome|KultrDLApp|SettingsScreen)" build.log | sort -u | head || true
+      - name: Come back
+        run: |
+          mkdir -p shots
+          export TEST_RUNNER_SHOTS="$PWD/shots" TEST_RUNNER_TARGET=app.kultr.dl.ABCDE12345
+          xcrun simctl bootstatus "$UDID" -b > /dev/null
+          APP=build/Build/Products/Debug-iphonesimulator/KultrDL.app
+          plutil -replace CFBundleIdentifier -string app.kultr.dl.ABCDE12345 $APP/Info.plist
+          codesign -f -s - $APP
+          xcrun simctl install "$UDID" $APP
+          SIMCTL_CHILD_KULTRDL_SCREEN=return xcrun simctl launch "$UDID" $TEST_RUNNER_TARGET
+          DOCS="$(xcrun simctl get_app_container "$UDID" $TEST_RUNNER_TARGET data)"
+          for i in $(seq 1 120); do [ -f "$DOCS/Documents/.kultrdl-ready-return" ] && break; sleep 1; done
+          cat "$DOCS/Documents/.kultrdl-ready-return"; echo
+          RESULT=0
+          xcodebuild test-without-building -project probe/Probe.xcodeproj -scheme Probe -derivedDataPath pbuild \
+            -destination "id=$UDID" > t.log 2>&1 || { RESULT=1; grep -E "error:" t.log | head; }
+          cat shots/result.txt
+          xcrun simctl spawn "$UDID" log show --last 8m --style compact --predicate 'eventMessage CONTAINS "RETURNLOG"' 2>/dev/null | cut -c1-200 | tail -12 || true
+          xcrun simctl spawn "$UDID" log show --last 8m --style compact --predicate 'process == "mediaremoted"' 2>/dev/null | grep -E "ParentApp|effectiveBundle" | cut -c1-300 | tail -4 || true
+          exit $RESULT
+      - if: always()
+        name: Show the pictures in the log
+        run: |
+          for f in shots/return-*.png; do
+            [ -f "$f" ] || continue
+            sips -Z 700 -s format jpeg -s formatOptions 45 "$f" --out small.jpg > /dev/null
+            echo "PICTURE $(basename "$f") $(base64 -i small.jpg | tr -d '\n')"
+          done

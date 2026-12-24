@@ -37,6 +37,7 @@ final class StreamResolver {
     }
 
     func local(_ trackId: String) -> URL? {
+        if trackId.hasPrefix("test:") { return FileManager.default.temporaryDirectory.appendingPathComponent("tone.wav") }
         guard let url = graph.library.stored(trackId)?.localURL,
               Self.playable.contains(url.pathExtension.lowercased()),
               FileManager.default.fileExists(atPath: url.path)

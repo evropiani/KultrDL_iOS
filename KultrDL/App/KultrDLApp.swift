@@ -45,6 +45,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     }
 
     func applicationDidEnterBackground(_ application: UIApplication) {
+        NSLog("RETURNLOG app delegate: did enter background")
         MainActor.assumeIsolated {
             let graph = AppGraph.shared
             graph.library.saveNow()
@@ -56,6 +57,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     }
 
     func applicationWillEnterForeground(_ application: UIApplication) {
+        NSLog("RETURNLOG app delegate: will enter foreground")
         MainActor.assumeIsolated {
             let graph = AppGraph.shared
             graph.library.checkFiles()

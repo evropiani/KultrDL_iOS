@@ -156,6 +156,21 @@ enum ScreenshotDriver {
             let state = graph.player.state
             if screen == "player" { actions.openPlayer() }
             return state.isPlaying ? "ok playing \(graph.player.positionMs()) ms" : "not playing (buffering \(state.buffering))"
+        case "return":
+            let rate = 8000, n = rate * 1200
+            var d = Data()
+            func u32(_ v: Int) { withUnsafeBytes(of: UInt32(v).littleEndian) { d.append(contentsOf: $0) } }
+            func u16(_ v: Int) { withUnsafeBytes(of: UInt16(v).littleEndian) { d.append(contentsOf: $0) } }
+            d.append(contentsOf: Array("RIFF".utf8)); u32(36 + n * 2); d.append(contentsOf: Array("WAVEfmt ".utf8))
+            u32(16); u16(1); u16(1); u32(rate); u32(rate * 2); u16(2); u16(16); d.append(contentsOf: Array("data".utf8)); u32(n * 2)
+            var samples = [Int16](repeating: 0, count: n)
+            for i in 0..<n { samples[i] = Int16(4000 * sin(Double(i) * 2 * .pi * 330 / Double(rate))) }
+            samples.withUnsafeBytes { d.append(contentsOf: $0) }
+            try? d.write(to: FileManager.default.temporaryDirectory.appendingPathComponent("tone.wav"))
+            actions.selectTab(.home)
+            actions.play([Track(id: "test:1", source: .web, title: "Test Song", artist: "Test Artist"), Track(id: "test:2", source: .web, title: "Second Song", artist: "Test Artist")], 0)
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            return "playing \(graph.player.state.isPlaying)"
         case "karousel":
             // A single song with Karousel on: it adds music like it, under its own heading in Up next.
             let tracks = await seed(graph)
