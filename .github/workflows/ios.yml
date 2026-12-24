@@ -25,8 +25,10 @@ on:
 permissions:
   contents: read
 
+# Each kind of Mac waits on its own, so a build started by hand on the other
+# kind doesn't wait for one that found no Mac.
 concurrency:
-  group: ios-${{ github.ref }}${{ inputs.screenshots && '-screenshots' || '' }}
+  group: ios-${{ github.ref }}-${{ inputs.runner || 'macos-15' }}${{ inputs.screenshots && '-screenshots' || '' }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
