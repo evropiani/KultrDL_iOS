@@ -37,6 +37,15 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         }
         UNUserNotificationCenter.current().delegate = self
         _ = AppGraph.shared
+        // Through notifications: a SwiftUI app lives in scenes, and iOS doesn't call the
+        // delegate's own methods for leaving and coming back then.
+        let center = NotificationCenter.default
+        center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.left() }
+        }
+        center.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.cameBack() }
+        }
         application.beginReceivingRemoteControlEvents()
         #if DEBUG
         ScreenshotDriver.start()
@@ -44,27 +53,23 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         return true
     }
 
-    func applicationDidEnterBackground(_ application: UIApplication) {
-        MainActor.assumeIsolated {
-            let graph = AppGraph.shared
-            graph.library.saveNow()
-            graph.downloads.scheduleProcessing()
-            graph.recommender.schedule()
-            let listening = graph.listening
-            Task { await listening.saveNow() }
-        }
+    private func left() {
+        let graph = AppGraph.shared
+        graph.library.saveNow()
+        graph.downloads.scheduleProcessing()
+        graph.recommender.schedule()
+        let listening = graph.listening
+        Task { await listening.saveNow() }
     }
 
-    func applicationWillEnterForeground(_ application: UIApplication) {
-        MainActor.assumeIsolated {
-            let graph = AppGraph.shared
-            graph.library.checkFiles()
-            graph.downloads.start()
-            graph.updateEngineIfDue()
-            // KultrDL often stays open for days, with Home on screen: look again on coming back to it.
-            graph.follows.checkIfStale()
-            graph.recommender.refreshIfStale()
-        }
+    private func cameBack() {
+        let graph = AppGraph.shared
+        graph.library.checkFiles()
+        graph.downloads.start()
+        graph.updateEngineIfDue()
+        // KultrDL often stays open for days, with Home on screen: look again on coming back to it.
+        graph.follows.checkIfStale()
+        graph.recommender.refreshIfStale()
     }
 
     // A new-release alert was tapped: show Home, where they are.
