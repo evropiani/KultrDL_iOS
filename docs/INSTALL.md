@@ -13,9 +13,6 @@ voids your warranty. There are two ways to do it:
 | **After that** | KultrDL works for the whole year | KultrDL has to be refreshed every 7 days |
 | **Guide** | [Cheap: FlareStore](#cheap-flarestore) | [Free: your own Apple ID](#free-your-own-apple-id) |
 
-*The FlareStore link is a referral link: the price is the same for you, and
-evropiani gets a share.*
-
 **Jump to:** [Cheap: FlareStore](#cheap-flarestore) ·
 [Free: your own Apple ID](#free-your-own-apple-id) ·
 [What you need](#what-you-need) ·
@@ -42,7 +39,7 @@ year, and nothing renews by itself.
 
 1. On the iPhone, open **https://flarestore.vip/r/evropiani** in Safari.
 2. Tap your device and choose a plan. **Basic**, the cheapest, is enough for
-   KultrDL. In December 2026 it cost $3.99.
+   KultrDL.
 3. Pay. You're then asked for your iPhone's **UDID**, its unique number.
    **https://udid.website** shows it in about half a minute.
    - Check it before you confirm. The certificate is made for this one iPhone
