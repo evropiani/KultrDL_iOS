@@ -107,24 +107,43 @@ work natively:
 
 KultrDL isn't on the App Store. You install it yourself (*sideloading*),
 which works on any iPhone or iPad with iOS 17 or later, without
-jailbreaking, with a free Apple ID.
+jailbreaking. There are two ways, a cheap one and a free one.
 
 **➡️ Step-by-step guide for first-timers: [docs/INSTALL.md](docs/INSTALL.md)**
 
-In short: download `KultrDL.ipa` from the
+### Cheap: FlareStore
+
+**[FlareStore](https://flarestore.vip/r/evropiani) is by far the easiest
+method.** It costs a few dollars for a whole year, needs no computer, and
+there is nothing to refresh every week. Get a plan (the cheapest is enough),
+install the FlareStore app, add the source
+`https://evropiani.com/apps.json` and install KultrDL from it.
+[Step by step](docs/INSTALL.md#cheap-flarestore)
+
+<sub>Referral link: the price is the same for you, and evropiani gets a share.</sub>
+
+### Free: your own Apple ID
+
+Download `KultrDL.ipa` from the
 [latest release](https://github.com/evropiani/KultrDL_iOS/releases/latest)
-and install it with [Sideloadly](https://sideloadly.io) (Windows, macOS),
+and install it with a free Apple ID, using
+[Sideloadly](https://sideloadly.io) (Windows, macOS),
 [AltStore](https://altstore.io) (Windows, macOS),
 [Impactor](https://github.com/khcrysalis/PlumeImpactor) (Linux), or on the
-iPhone alone with SideStore.
+iPhone alone with SideStore. It has to be re-signed every 7 days, which
+SideStore and Sideloadly can do for you.
 
-**AltStore / SideStore source:** `https://evropiani.com/apps.json`
-Add it under **Sources**, next to Kultr, and new versions arrive as updates.
+### Updates
 
-**Opening links from other apps:** iOS apps installed this way can't add
-themselves to the share sheet, but a one-step Shortcut can: see Settings →
-Open links from other apps. `kultrdl://open?url=<link>` opens any link in
-KultrDL.
+**Source for FlareStore, AltStore and SideStore:**
+`https://evropiani.com/apps.json`
+Add it once and new versions arrive as updates.
+
+### Opening links from other apps
+
+KultrDL can't add itself to the share sheet when it's installed this way, but a
+one-step Shortcut can: see Settings → Open links from other apps.
+`kultrdl://open?url=<link>` opens any link in KultrDL.
 
 Only download music you have the right to keep.
 
@@ -200,3 +219,7 @@ with `relock` on, and commit the two files it prints.
 ## License
 
 GNU General Public License v3.0, like KultrDL for Android. See [LICENSE](LICENSE).
+
+The license covers the code, not the names “evropiani” and “KultrDL” or their
+logos and icons. If you publish a version of your own, give it another name and
+icon.

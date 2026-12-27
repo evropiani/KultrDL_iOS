@@ -416,7 +416,7 @@ jobs:
               "" \
               "## Install" \
               "" \
-              "Download **KultrDL.ipa** below and install it with Sideloadly (Windows, Mac), AltStore (Windows, Mac), SideStore or Impactor (Linux). New to this? Follow the step-by-step guide: https://github.com/${GITHUB_REPOSITORY}/blob/main/docs/INSTALL.md" \
+              "Download **KultrDL.ipa** below. Cheap, and by far the easiest: **FlareStore**, https://flarestore.vip/r/evropiani (a few dollars for a whole year, no computer; referral link). Free: Sideloadly (Windows, Mac), AltStore (Windows, Mac), SideStore or Impactor (Linux) with your own Apple ID. New to this? Follow the step-by-step guide: https://github.com/${GITHUB_REPOSITORY}/blob/main/docs/INSTALL.md" \
               > notes.md
           printf '\n_Build %s, commit %s._\n' "$GITHUB_RUN_NUMBER" "${GITHUB_SHA::7}" >> notes.md
 

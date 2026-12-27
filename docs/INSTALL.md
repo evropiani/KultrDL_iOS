@@ -1,14 +1,24 @@
 # Installing KultrDL on your iPhone
 
 This guide assumes you have **never** installed an app from outside the App
-Store before. The first time takes about 20 minutes. After that it takes 2
-minutes. Your iPhone does **not** need to be jailbroken, and nothing here voids
-your warranty.
+Store before. Your iPhone does **not** need to be jailbroken, and nothing here
+voids your warranty. There are two ways to do it:
 
-**No computer?** On iOS 27 you can do all of it on the iPhone itself, with
-SideInstaller and LocalDevVPN: [jump to *Without a computer*](#without-a-computer-sideinstaller-and-localdevvpn).
+| | Cheap | Free |
+|---|---|---|
+| **With** | **[FlareStore](https://flarestore.vip/r/evropiani)** | your own Apple ID and a free tool |
+| **How hard** | **by far the easiest** | about 20 minutes the first time, then 2 minutes each time |
+| **Costs** | a few dollars for a whole year | nothing |
+| **Computer** | not needed | needed (on iOS 27, the iPhone is enough) |
+| **After that** | KultrDL works for the whole year | KultrDL has to be refreshed every 7 days |
+| **Guide** | [Cheap: FlareStore](#cheap-flarestore) | [Free: your own Apple ID](#free-your-own-apple-id) |
 
-**Jump to:** [What you need](#what-you-need) ·
+*The FlareStore link is a referral link: the price is the same for you, and
+evropiani gets a share.*
+
+**Jump to:** [Cheap: FlareStore](#cheap-flarestore) ·
+[Free: your own Apple ID](#free-your-own-apple-id) ·
+[What you need](#what-you-need) ·
 [1. Download](#1-download-kultrdl) ·
 [2. Install the tool](#2-install-the-installing-tool-on-your-computer) ·
 [3. Connect](#3-connect-your-iphone) ·
@@ -21,7 +31,72 @@ SideInstaller and LocalDevVPN: [jump to *Without a computer*](#without-a-compute
 
 ---
 
-## What you are about to do, in plain words
+## Cheap: FlareStore
+
+This is **by far the easiest** way. [FlareStore](https://flarestore.vip/r/evropiani) signs
+KultrDL with a certificate made for your iPhone, so there is no computer, no
+cable, no Apple ID to type in and no 7-day rule. You pay once, for up to a
+year, and nothing renews by itself.
+
+### Get a plan
+
+1. On the iPhone, open **https://flarestore.vip/r/evropiani** in Safari.
+2. Tap your device and choose a plan. **Basic**, the cheapest, is enough for
+   KultrDL. In December 2026 it cost $3.99.
+3. Pay. You're then asked for your iPhone's **UDID**, its unique number.
+   **https://udid.website** shows it in about half a minute.
+   - Check it before you confirm. The certificate is made for this one iPhone
+     and can't be moved to another. Once it's made there is no refund, unless
+     it's faulty.
+
+You get two files, a `.p12` and a `.mobileprovision`. That's your certificate.
+Its password is `flarestore`.
+
+### Install the FlareStore app
+
+Install FlareStore with its [Web Signer](https://flarestore.app/signer/) and the
+two files, all in Safari. [FlareStore's own guide](https://flarestore.app/guide/ios/)
+shows the current steps. If the iPhone won't open the app, [turn on Developer
+Mode](#turn-on-developer-mode) once.
+
+### Install KultrDL with FlareStore
+
+1. In FlareStore, add this address as a repository:
+
+   ```
+   https://evropiani.com/apps.json
+   ```
+
+2. Open **KultrDL** in that source and download it.
+3. In the **Library** tab, choose KultrDL, tap **Sign**, then **Install**, and
+   say yes when iOS asks.
+4. Continue with [Open KultrDL](#open-kultrdl).
+
+### Good to know about FlareStore
+
+- **Updates:** new versions show up in the same source. Install them over the
+  old one, and your library, downloads, servers and settings stay.
+- **After a year** you buy a new plan and sign KultrDL again. The same goes if
+  Apple withdraws the certificate early, which is rare; the shop says when
+  FlareStore replaces it.
+- **A new certificate, or coming from another tool?** iOS may then add a second
+  KultrDL instead of updating the one you have. Your data stays in the old one,
+  so before you delete it, back up your library in KultrDL (Settings → Backup
+  and reset, with **Include servers** on if you have any), restore it in the
+  new one, and save downloads you want to keep from the Files app.
+- **FlareStore isn't part of evropiani.** For questions about an order, [write
+  to them](https://flarestore.app/contact/).
+
+---
+
+## Free: your own Apple ID
+
+The first time takes about 20 minutes. After that it takes 2 minutes.
+
+**No computer?** On iOS 27 you can do all of it on the iPhone itself, with
+SideInstaller and LocalDevVPN: [jump to *Without a computer*](#without-a-computer-sideinstaller-and-localdevvpn).
+
+### What you are about to do, in plain words
 
 Apple only lets iPhones run apps that Apple has signed. The App Store signs
 apps for you. So does Apple's free developer program: any Apple ID can sign
@@ -296,7 +371,9 @@ a week and reinstall as described above. It takes a minute.
 - The 7-day expiry described above.
 
 A paid **Apple Developer Program** membership ($99/year) removes these limits
-and makes installs last a full year. You don't need it to use KultrDL.
+and makes installs last a full year. You don't need it to use KultrDL:
+[FlareStore](#cheap-flarestore) has none of these limits either, for a few
+dollars.
 
 ---
 
@@ -386,7 +463,7 @@ install, update or refresh apps.
 2. With LocalDevVPN connected, open **SideStore → My Apps**, tap **+** in the
    top corner, and pick **`KultrDL.ipa`** from *Downloads*.
 3. Wait until KultrDL shows up in the list, then open it from the home screen
-   and continue with [Open KultrDL](#open-kultr).
+   and continue with [Open KultrDL](#open-kultrdl).
 
 ### Refreshing and updating
 
