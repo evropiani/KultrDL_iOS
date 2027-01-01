@@ -2,7 +2,7 @@ name: iOS
 
 on:
   push:
-    branches: ["**", "!ci-screenshots"]
+    branches: ["**", "!ci-screenshots", "!cc/project-thread-iecai6"]
     tags-ignore: ["**"]
   workflow_dispatch:
     inputs:

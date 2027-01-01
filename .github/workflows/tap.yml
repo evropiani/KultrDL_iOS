@@ -1,0 +1,33 @@
+# Temporary, for this branch only.
+name: Tap
+on:
+  push:
+    branches: [cc/project-thread-iecai6]
+permissions:
+  contents: read
+jobs:
+  control:
+    strategy:
+      fail-fast: false
+      matrix:
+        include: [{ mac: macos-15-intel, ios: "26" }, { mac: xcode-27, ios: "27" }]
+    runs-on: ${{ matrix.mac }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
+        with: { xcode-version: latest-stable }
+      - run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c "
+          import json, sys
+          devices = json.load(sys.stdin)['devices']
+          for runtime in sorted((k for k in devices if 'iOS-${{ matrix.ios }}' in k), reverse=True):
+              phones = [d for d in devices[runtime] if d['name'].startswith('iPhone') and 'Pro' in d['name'] and 'Max' not in d['name']]
+              if phones:
+                  print(phones[0]['udid']); break
+          ")
+          xcrun simctl boot "$UDID" || true; xcrun simctl bootstatus "$UDID" -b > /dev/null
+          .github/scripts/xcodegen.sh .github/tapcheck
+          xcodebuild test -project .github/tapcheck/TapCheck.xcodeproj -scheme TapCheck -destination "id=$UDID" -derivedDataPath tbuild > t.log 2>&1 || true
+          grep -aE "TAPCHECK|error:|Test Case.*(passed|failed)" t.log | cut -c1-300 || tail -40 t.log
