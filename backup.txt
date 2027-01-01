@@ -1,0 +1,1 @@
+without servers: 7720 bytes with []; with: 8145 bytes with [nas.example, 96CA4110-090C-43AD-AE5D-415D99D7DA2A]; restored 1: nas.example, password gone

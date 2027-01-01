@@ -1,0 +1,10 @@
+Test Case '-[TapCheck.TapTests testClosed]' started.
+TAPCHECK closed: in front; Home shows
+Test Case '-[TapCheck.TapTests testClosed]' passed (41.341 seconds).
+Test Case '-[TapCheck.TapTests testLeft]' started.
+TAPCHECK left: suspended > in front; Home shows
+Test Case '-[TapCheck.TapTests testLeft]' passed (39.724 seconds).
+Test Case '-[TapCheck.TapTests testOpen]' started.
+TAPCHECK open: in front; Home shows
+Test Case '-[TapCheck.TapTests testOpen]' passed (34.314 seconds).
+** TEST SUCCEEDED **
