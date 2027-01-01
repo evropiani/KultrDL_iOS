@@ -229,11 +229,12 @@ final class Follows {
         if !Task.isCancelled { failed = answers.isEmpty }
         // Someone unfollowed in the meantime stays unfollowed.
         let followed = data.artists.filter { answers[$0.id] != nil }
-        let new = followed.filter { data.checked[$0.id] == nil }
+        // What someone has out when they are first asked about is no news.
+        let names = Set(followed.filter { data.checked[$0.id] != nil }.map(\.name))
         for artist in followed { data.checked[artist.id] = answers[artist.id] }
         save()
         graph.recommender.announce(
-            releases.filter { pick in followed.contains { $0.name == pick.artist } && !new.contains { $0.name == pick.artist } },
+            releases.filter { pick in pick.artists.contains { names.contains($0) } },
             known: Following.newReleases(followed, checked: data.checked, windowDays: Following.keepDays)
         )
         print("KultrDL: Following: asked about \(answers.count) of \(due.count) artists; \(releases.count) new releases")

@@ -85,6 +85,6 @@ public enum ReleaseScout {
             let x = a.element.collection.releaseDate ?? "", y = b.element.collection.releaseDate ?? ""
             return x != y ? x > y : a.offset < b.offset
         }
-        return Array(all.map(\.element).distinct { $0.key }.prefix(limit))
+        return Array(Pick.once(all.map(\.element)).prefix(limit))
     }
 }

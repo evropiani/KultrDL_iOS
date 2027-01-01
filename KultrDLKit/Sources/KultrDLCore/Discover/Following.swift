@@ -93,8 +93,9 @@ public enum Following {
 
     /**
      * The new releases of the artists followed, newest first, each once (a
-     * deluxe edition out the same day is the same album). Albums marked "not
-     * interested" and artists blocked are left out.
+     * deluxe edition out the same day is the same album, and one by several
+     * of them names them all). Albums marked "not interested" and artists
+     * blocked are left out.
      */
     public static func newReleases(
         _ artists: [FollowedArtist],
@@ -109,13 +110,11 @@ public enum Following {
         for artist in artists {
             for c in checked[artist.id]?.releases ?? [] {
                 guard let date = Day(c.releaseDate), date >= from, date <= until else { continue }
-                let pick = self.pick(c, artist: artist.name)
-                if rules.dismissed.contains(pick.key) || rules.blocks.blocks(pick.collection) { continue }
-                found.append((date, found.count, pick))
+                found.append((date, found.count, pick(c, artist: artist.name)))
             }
         }
         found.sort { a, b in a.date != b.date ? a.date > b.date : a.order < b.order }
-        return found.map(\.pick).distinct { $0.key }
+        return Pick.once(found.map(\.pick), hidden: rules.hides)
     }
 
     /** A release as a pick: "Album", "EP" or "Single" by its artist. */

@@ -31,15 +31,18 @@ struct FeedbackEntry: Codable, Hashable {
     var artist: String
     var label: String
     var at: Int64 = nowMs()
+    /** The album or single's id in the catalogue, which it has under every artist on it; [key] names only one. */
+    var release: String?
 
-    init(key: String, verdict: Verdict, artist: String, label: String) {
+    init(key: String, verdict: Verdict, artist: String, label: String, release: String? = nil) {
         self.key = key
         self.verdict = verdict
         self.artist = artist
         self.label = label
+        self.release = release
     }
 
-    enum CodingKeys: String, CodingKey { case key, verdict, artist, label, at }
+    enum CodingKeys: String, CodingKey { case key, verdict, artist, label, at, release }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -48,6 +51,7 @@ struct FeedbackEntry: Codable, Hashable {
         artist = c.value(.artist, "")
         label = c.value(.label, "")
         at = c.value(.at, nowMs())
+        release = c.optional(.release)
     }
 }
 
@@ -126,8 +130,8 @@ final class TasteStore {
         answer(FeedbackEntry(key: key, verdict: .like, artist: artist, label: label))
     }
 
-    func dismiss(_ key: String, artist: String, label: String) {
-        answer(FeedbackEntry(key: key, verdict: .dismiss, artist: artist, label: label))
+    func dismiss(_ key: String, artist: String, label: String, release: String? = nil) {
+        answer(FeedbackEntry(key: key, verdict: .dismiss, artist: artist, label: label, release: release))
     }
 
     private func answer(_ entry: FeedbackEntry) {
@@ -143,7 +147,7 @@ final class TasteStore {
         write { d in d.feedback.removeAll { $0.key == key } }
     }
 
-    var dismissedKeys: Set<String> { Set(data.feedback.filter { $0.verdict == .dismiss }.map(\.key)) }
+    var dismissedKeys: Set<String> { Set(data.feedback.filter { $0.verdict == .dismiss }.flatMap { [$0.key, $0.release].compactMap { $0 } }) }
 
     func verdict(_ key: String) -> Verdict? { data.feedback.last { $0.key == key }?.verdict }
 

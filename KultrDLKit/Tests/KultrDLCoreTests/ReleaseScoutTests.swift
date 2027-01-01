@@ -74,6 +74,21 @@ final class ReleaseScoutTests: XCTestCase {
         XCTAssertEqual(ReleaseScout.merge([], merged, limit: 2).map(\.collection.title), ["Z", "X"])
     }
 
+    func testAReleaseFoundUnderAnotherOfItsArtistsLaterStaysOne() {
+        func single(_ id: String, _ title: String) -> TrackCollection {
+            TrackCollection(id: "deezer:album:\(id)", source: .deezer, kind: .album, title: title, releaseDate: "2026-12-20", recordType: "single")
+        }
+        let song = single("771455261", "Our Time")
+        var page: [Pick] = []
+        for artist in ["David Guetta", "Martin Garrix", "Afrojack", "Martin Garrix"] {
+            page = ReleaseScout.merge(page, [Following.pick(song, artist: artist)])
+        }
+        XCTAssertEqual(page.map(\.credit), ["David Guetta, Martin Garrix, Afrojack"])
+        // Shown in one section, it isn't repeated in the next.
+        let others = [Following.pick(song, artist: "Afrojack"), Following.pick(single("2", "Another"), artist: "Afrojack")]
+        XCTAssertEqual(others.without(page).map(\.collection.title), ["Another"])
+    }
+
     private actor Counter {
         private(set) var count = 0
         func add() { count += 1 }

@@ -289,6 +289,39 @@ final class DiscoveryTests: XCTestCase {
         XCTAssertEqual(feed.releases.map(\.collection.title), ["Brand New", "New Thing"], "newest first, and only by artists of the user's")
     }
 
+    func testAReleaseByTwoOfTheUsersArtistsComesOnce() {
+        // The same id in both lists, and no artist named, as Deezer has it.
+        let both = TrackCollection(id: "deezer:album:1", source: .deezer, kind: .album, title: "Together", releaseDate: "2026-09-26", recordType: "single")
+        let lists = [("Justice", 1.0), ("Daft Punk", 2.0)].map { name, score in
+            (ArtistScore(key: Credits.key(name), name: name, score: score, genres: []), [both])
+        }
+        let day = Day("2026-10-01")!
+        func found(owned: Owned = .none, rules: Rules = Rules()) -> [Pick] {
+            Discovery.newReleases(lists, owned: owned, rules: rules, windowDays: 30, today: day)
+        }
+        XCTAssertEqual(found().map(\.credit), ["Daft Punk, Justice"], "once, and the artist liked most first")
+        // Downloaded, its songs are by the first artist only. It isn't new under the other one.
+        XCTAssertTrue(found(owned: Owned.Builder().add("Justice", "Together", album: "Together").build()).isEmpty)
+        XCTAssertTrue(found(rules: Rules(dismissed: [Keys.album("Justice", "Together")])).isEmpty)
+        // A genre left out says something about one artist, not about the other.
+        let noRock = Rules(excludedGenres: ["Rock"], artistGenres: ["daft punk": ["Rock"]])
+        XCTAssertEqual(found(rules: noRock).map(\.credit), ["Justice"])
+    }
+
+    func testAPageSavedWithOnePerArtistShowsEachReleaseOnce() throws {
+        // As 1.7.3 saved it: no "others".
+        func saved(_ artist: String) -> String {
+            #"{"collection":{"id":"deezer:album:1","source":"DEEZER","kind":"ALBUM","title":"Together","subtitle":"\#(artist)","releaseDate":"2026-09-26","recordType":"single","tracks":[]},"artist":"\#(artist)","reason":"Single","key":"\#(Keys.album(artist, "Together"))"}"#
+        }
+        let json = #"{"builtAt":7,"releases":[\#(saved("Daft Punk")),\#(saved("Justice"))]}"#
+        let page = try JSONDecoder().decode(Feed.self, from: Data(json.utf8))
+        XCTAssertEqual(page.releases.count, 2)
+        let shown = page.filtered(Rules())
+        XCTAssertEqual(shown.releases.map(\.credit), ["Daft Punk, Justice"])
+        XCTAssertTrue(page.filtered(Rules(dismissed: [Keys.album("Daft Punk", "Together")])).releases.isEmpty)
+        XCTAssertEqual(try JSONDecoder().decode(Feed.self, from: JSONEncoder().encode(shown)), shown)
+    }
+
     func testSpreadKeepsTheSameArtistApart() {
         let list = [track("A", "1"), track("A", "2"), track("A", "3"), track("B", "1"), track("B", "2"), track("C", "1")]
         let spread = Discovery.spread(list)

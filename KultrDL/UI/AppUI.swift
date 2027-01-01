@@ -432,8 +432,8 @@ final class AppActions {
     }
 
     /** "Not interested": hidden now, and a little less of this artist. */
-    func dismiss(_ key: String, artist: String, label: String) {
-        graph.taste.dismiss(key, artist: artist, label: label)
+    func dismiss(_ key: String, artist: String, label: String, release: String? = nil) {
+        graph.taste.dismiss(key, artist: artist, label: label, release: release)
         messages.show("Got it — you won't see “\(label)” again")
     }
 

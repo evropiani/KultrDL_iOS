@@ -320,10 +320,9 @@ final class Recommender {
             for key in answer.unknown { cache.unknown[key] = now }
             let lists = turn.compactMap { a in answer.checked[a.key].map { (a, $0.releases) } }
             let picks = Discovery.newReleases(lists, owned: learned.prepared.owned, rules: learned.rules, windowDays: s.releaseWindowDays)
-            for pick in picks where cache.seenReleases[pick.key] == nil {
-                cache.seenReleases[pick.key] = now
-                if cache.recent[Credits.key(pick.artist)] != nil { news.append(pick) }
-            }
+            let fresh = picks.filter { !cache.saw($0) }
+            cache.note(fresh, now)
+            news += fresh.filter { pick in pick.artists.contains { cache.recent[Credits.key($0)] != nil } }
             cache.recent.merge(answer.checked) { $1 }
             cache.artists = artistCache.snapshot()
             cache.scoutLeft = max(0, due.count - start - turn.count)
@@ -571,7 +570,7 @@ final class Recommender {
     /** For CI's screenshots: the last notification, and a way to make a release new again. */
     @ObservationIgnored private(set) var lastTold = ""
 
-    func forgetSeen(_ key: String) { cache.seenReleases[key] = nil }
+    func forgetSeen(_ pick: Pick) { for mark in pick.marks { cache.seenReleases[mark] = nil } }
 
     /** For CI's tap check (.github/tapcheck): an alert like the real ones, [seconds] from now, with KultrDL open, left or closed by then. */
     func tellLater(_ seconds: TimeInterval) {
@@ -581,10 +580,10 @@ final class Recommender {
 
     /** The feed's releases not seen before, noted as seen. The first time there is nothing to compare with, so nothing to tell. */
     private func unseen(_ feed: Feed, _ now: Int64) -> [Pick] {
-        let fresh = feed.releases.filter { cache.seenReleases[$0.key] == nil }
+        let fresh = feed.releases.filter { !cache.saw($0) }
         let firstRun = !cache.feedSeen
         cache.feedSeen = true
-        for pick in fresh { cache.seenReleases[pick.key] = now }
+        cache.note(fresh, now)
         cache.seenReleases = cache.seenReleases.filter { now - $0.value < 200 * Self.day }
         return firstRun ? [] : fresh
     }
@@ -596,8 +595,8 @@ final class Recommender {
      */
     func announce(_ releases: [Pick], known: [Pick]) {
         let now = nowMs()
-        let fresh = releases.filter { cache.seenReleases[$0.key] == nil }
-        for pick in known + fresh where cache.seenReleases[pick.key] == nil { cache.seenReleases[pick.key] = now }
+        let fresh = releases.filter { !cache.saw($0) }
+        cache.note(known + fresh, now)
         tell(fresh, graph.settings.settings, now)
         saveCache()
     }
@@ -756,6 +755,14 @@ final class Recommender {
         var scoutedAt: Int64 = 0
 
         init() {}
+
+        /** Seen before, also when that was under another of its artists. */
+        func saw(_ pick: Pick) -> Bool { pick.marks.contains { seenReleases[$0] != nil } }
+
+        /** [picks] as seen, in every way they can turn up again: by id, and under each of their artists. */
+        mutating func note(_ picks: [Pick], _ now: Int64) {
+            for pick in picks { for mark in pick.marks where seenReleases[mark] == nil { seenReleases[mark] = now } }
+        }
 
         enum CodingKeys: String, CodingKey {
             case artists, seenReleases, pending, lastSummaryAt, feedSeen, phoneScannedAt, phoneSongs, navidromeSongs

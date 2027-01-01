@@ -15,6 +15,18 @@ struct WhatsNewItem: Identifiable {
 @MainActor
 enum WhatsNew {
     static let notes: [String: [WhatsNewItem]] = [
+        "1.7.4": [
+            WhatsNewItem(
+                icon: "person.2.fill",
+                title: "Songs by several artists, once",
+                text: "A new song by three artists was listed three times, once for each of them. It is there once now, with all of those artists under the title, on Home and in Library → Following."
+            ),
+            WhatsNewItem(
+                icon: "bell.badge.fill",
+                title: "One alert per release",
+                text: "However many of your artists are on it. And “Not interested” hides it for all of them."
+            ),
+        ],
         "1.7.3": [
             WhatsNewItem(
                 icon: "bell.badge.fill",

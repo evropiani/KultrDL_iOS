@@ -9,16 +9,21 @@ struct SuggestionMenuItems: View {
     let key: String
     let artist: String
     let label: String
+    /** Everyone it is by, to follow or block, when that is more than [artist]. */
+    var credit: String?
+    /** An album or single's id, so that "Not interested" counts under every artist on it. */
+    var release: String?
     /** The songs to download, when the suggestion can be downloaded. */
     var tracks: (@MainActor () async -> [Track])?
 
     var body: some View {
         let actions = AppGraph.shared.actions
+        let named = Track(id: "", source: .web, title: "", artist: credit ?? artist)
         Button { actions.like(key, artist: artist, label: label) } label: { Label("More like this", systemImage: "hand.thumbsup") }
-        Button { actions.dismiss(key, artist: artist, label: label) } label: { Label("Not interested", systemImage: "hand.thumbsdown") }
-        FollowMenuItem(track: Track(id: "", source: .web, title: "", artist: artist))
+        Button { actions.dismiss(key, artist: artist, label: label, release: release) } label: { Label("Not interested", systemImage: "hand.thumbsdown") }
+        FollowMenuItem(track: named)
         Button(role: .destructive) {
-            actions.blockArtist(Track(id: "", source: .web, title: "", artist: artist))
+            actions.blockArtist(named)
         } label: { Label("Never this artist…", systemImage: "nosign") }
         if let tracks {
             Divider()
@@ -64,7 +69,7 @@ struct PickCard: View {
                 .font(KFont.bodyMedium.weight(.semibold))
                 .foregroundStyle(theme.colors.ink)
                 .lineLimit(1)
-            Text(pick.artist)
+            Text(pick.credit)
                 .font(KFont.bodySmall)
                 .foregroundStyle(theme.colors.ink2)
                 .lineLimit(1)
@@ -77,7 +82,7 @@ struct PickCard: View {
         .contentShape(Rectangle())
         .onTapGesture { AppGraph.shared.actions.openCollection(pick.page) }
         .contextMenu {
-            SuggestionMenuItems(key: pick.key, artist: pick.artist, label: c.title) {
+            SuggestionMenuItems(key: pick.key, artist: pick.artist, label: c.title, credit: pick.credit, release: c.id) {
                 let graph = AppGraph.shared
                 do {
                     return try await graph.catalog.load(pick.page).tracks

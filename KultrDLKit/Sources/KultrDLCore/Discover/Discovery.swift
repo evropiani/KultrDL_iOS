@@ -297,7 +297,7 @@ public final class Discovery: @unchecked Sendable {
         }
     }
 
-    /** What [artists] released in the last [windowDays] that the user doesn't have, newest first. */
+    /** What [artists] released in the last [windowDays] that the user doesn't have, newest first, each once. */
     public static func newReleases(
         _ artists: [(ArtistScore, [TrackCollection])],
         owned: Owned,
@@ -307,14 +307,16 @@ public final class Discovery: @unchecked Sendable {
     ) -> [Pick] {
         let from = today.adding(days: -windowDays)
         let until = today.adding(days: 1)
+        // Owned or dismissed under one of its artists, a release stays away under the others, too.
+        func hidden(_ pick: Pick) -> Bool { owned.hasAlbum(pick.collection.subtitle, pick.collection.title) || rules.hides(pick) }
         var found: [(Day, Double, Int, Pick)] = []
         for (artist, list) in artists {
             for c in list {
                 guard let date = Day(c.releaseDate), date >= from, date <= until else { continue }
                 var withArtist = c
                 withArtist.subtitle = c.subtitle ?? artist.name
-                if owned.hasAlbum(withArtist.subtitle, c.title) || !rules.allows(withArtist) { continue }
                 let pick = Pick(withArtist, artist: artist.name, reason: kindLabel(c.recordType), key: Keys.album(withArtist.subtitle, c.title))
+                if !hidden(pick) && !rules.allows(withArtist) { continue }
                 found.append((date, artist.score, found.count, pick))
             }
         }
@@ -323,7 +325,7 @@ public final class Discovery: @unchecked Sendable {
             if a.1 != b.1 { return a.1 > b.1 }
             return a.2 < b.2
         }
-        return Array(sorted.map(\.3).distinct { $0.key }.prefix(mostReleases))
+        return Array(Pick.once(sorted.map(\.3), hidden: hidden).prefix(mostReleases))
     }
 
     /** New releases by artists like the user's: at most two each, newest first, without what is among [already]. */
@@ -338,8 +340,7 @@ public final class Discovery: @unchecked Sendable {
                 return pick
             }
         }
-        let shown = Set(already.map(\.key))
-        return ReleaseScout.merge([], picks.filter { !shown.contains($0.key) }, limit: 40)
+        return ReleaseScout.merge([], picks.without(already), limit: 40)
     }
 
     private func pickMissing(_ releases: [(String, [TrackCollection])], _ seeds: [String: ArtistScore], _ input: Input, _ rules: Rules) -> [Pick] {
@@ -367,7 +368,7 @@ public final class Discovery: @unchecked Sendable {
                 taken += 1
             }
         }
-        return Array(out.prefix(24))
+        return Array(Pick.once(out).prefix(24))
     }
 
     private struct Similar: Sendable {
@@ -446,7 +447,7 @@ public final class Discovery: @unchecked Sendable {
     }
 
     private func pickAlbums(_ similar: [Similar], _ albums: [String: [TrackCollection]], _ input: Input, _ rules: Rules) -> [Pick] {
-        Array(similar.compactMap { s -> Pick? in
+        let picks = similar.compactMap { s -> Pick? in
             let album = (albums[s.ref.id] ?? [])
                 .map { c -> TrackCollection in
                     var c = c
@@ -455,7 +456,8 @@ public final class Discovery: @unchecked Sendable {
                 }
                 .first { !input.owned.hasAlbum($0.subtitle, $0.title) && rules.allows($0) }
             return album.map { Pick($0, artist: s.ref.name, reason: "Because you play \(s.because)", key: Keys.album($0.subtitle, $0.title)) }
-        }.prefix(20))
+        }
+        return Array(Pick.once(picks).prefix(20))
     }
 
     private func releaseRadar(_ run: Run, _ releases: [Pick], _ input: Input, _ rules: Rules) async -> Mix? {

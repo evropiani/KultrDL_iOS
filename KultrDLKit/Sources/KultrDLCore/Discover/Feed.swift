@@ -6,6 +6,8 @@ public struct Pick: Codable, Hashable, Sendable, Identifiable {
     public var artist: String
     public var reason: String
     public var key: String
+    /** Other artists it was found under: Deezer lists a release under everyone on it. nil in pages saved before 1.7.4. */
+    public private(set) var others: [String]?
 
     public var id: String { key }
 
@@ -14,6 +16,59 @@ public struct Pick: Codable, Hashable, Sendable, Identifiable {
         self.artist = artist
         self.reason = reason
         self.key = key
+    }
+
+    public var artists: [String] { [artist] + (others ?? []) }
+
+    /** Who to show it by: "David Guetta, Martin Garrix". */
+    public var credit: String { artists.joined(separator: ", ") }
+
+    /** What tells it apart from other releases: its place in the catalogue, and its key under each of its artists. */
+    public var marks: Set<String> { Set([key, collection.id] + (others ?? []).map { Keys.album($0, collection.title) }) }
+
+    private mutating func add(_ other: Pick) {
+        // "Daft Punk" and "Daft Punk, Julian Casablancas" are one name here.
+        func name(_ artist: String) -> String { Credits.key(Keys.primary(artist)) }
+        let known = Set(artists.map(name))
+        let new = other.artists.filter { !known.contains(name($0)) }
+        if !new.isEmpty { others = (others ?? []) + new }
+    }
+
+    /**
+     * Each release once, where it first stands. One by three artists is in
+     * the lists of all three, with nothing but its id to tell; the first is
+     * kept and names the others. What is [hidden] under any of its artists
+     * is left out altogether.
+     */
+    public static func once(_ picks: [Pick], hidden: (Pick) -> Bool = { _ in false }) -> [Pick] {
+        // Two that share a mark are one release, also when only a third tells (an explicit and a clean version).
+        var group = Array(picks.indices)
+        var first: [String: Int] = [:]
+        for (i, pick) in picks.enumerated() {
+            for mark in pick.marks {
+                guard let same = first[mark] else {
+                    first[mark] = i
+                    continue
+                }
+                let (a, b) = (group[same], group[i])
+                if a != b { for k in 0...i where group[k] == max(a, b) { group[k] = min(a, b) } }
+            }
+        }
+        var out: [Pick?] = picks.enumerated().map { group[$0.offset] == $0.offset ? $0.element : nil }
+        var gone = Set<Int>()
+        for (i, pick) in picks.enumerated() {
+            if hidden(pick) { gone.insert(group[i]) }
+            out[group[i]]?.add(pick)
+        }
+        return out.enumerated().compactMap { gone.contains($0.offset) ? nil : $0.element }
+    }
+}
+
+extension [Pick] {
+    /** The ones that aren't [shown] already, not even under another of their artists. */
+    public func without(_ shown: [Pick]) -> [Pick] {
+        let marks = shown.reduce(into: Set<String>()) { $0.formUnion($1.marks) }
+        return filter { $0.marks.isDisjoint(with: marks) }
     }
 }
 
@@ -102,11 +157,11 @@ public struct Feed: Codable, Hashable, Sendable {
 
     public var isEmpty: Bool { releases.isEmpty && similarReleases.isEmpty && mixes.isEmpty && albums.isEmpty && missing.isEmpty && rediscover.isEmpty }
 
-    /** The same feed with anything now blocked or dismissed left out. */
+    /** The same feed with anything now blocked or dismissed left out (and each release once: pages saved before 1.7.4 have one per artist). */
     public func filtered(_ rules: Rules) -> Feed {
         var f = self
-        f.releases = releases.filter { rules.allows($0) }
-        f.similarReleases = similarReleases.filter { rules.allows($0) }
+        f.releases = Pick.once(releases, hidden: rules.hides).filter { rules.allows($0) }
+        f.similarReleases = Pick.once(similarReleases, hidden: rules.hides).filter { rules.allows($0) }
         f.albums = albums.filter { rules.allows($0) }
         f.missing = missing.filter { rules.allows($0) }
         f.mixes = mixes.map { m in
@@ -248,5 +303,10 @@ public struct Rules: Sendable {
             !excludedGenre(collection.genre)
     }
 
-    public func allows(_ pick: Pick) -> Bool { !dismissed.contains(pick.key) && allows(pick.collection) }
+    /** Marked "not interested", under any of its artists, or by someone blocked. */
+    public func hides(_ pick: Pick) -> Bool {
+        !pick.marks.isDisjoint(with: dismissed) || blocks.blocks(pick.collection) || pick.artists.contains { blocks.blocksArtist($0) }
+    }
+
+    public func allows(_ pick: Pick) -> Bool { !hides(pick) && allows(pick.collection) }
 }

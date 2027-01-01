@@ -78,10 +78,10 @@ enum ScreenshotDriver {
         let follows = graph.follows
         var note = "\(follows.artists.count) followed, \(follows.releases.count) new releases"
         guard let first = follows.releases.first else { return note }
-        note += ": " + follows.releases.prefix(6).map { "\($0.artist) – \($0.collection.title) (\($0.collection.releaseDate ?? "?"))" }.joined(separator: ", ")
+        note += ": " + follows.releases.prefix(6).map { "\($0.credit) – \($0.collection.title) (\($0.collection.releaseDate ?? "?"))" }.joined(separator: ", ")
 
         // The same release forgotten and asked about again: that is news.
-        graph.recommender.forgetSeen(first.key)
+        graph.recommender.forgetSeen(first)
         follows.forgetChecks()
         await follows.check()
         note += "; told: \(graph.recommender.lastTold.isEmpty ? "nothing" : graph.recommender.lastTold)"

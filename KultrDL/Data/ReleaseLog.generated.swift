@@ -2,6 +2,21 @@
 
 /** Every released version's notes (Markdown), newest first. */
 let RELEASE_LOG: [(version: String, notes: String)] = [
+    ("1.7.4", ####"""
+Songs by several artists show up once.
+
+## Fixed
+
+- **A new song by three artists was listed three times.** Once for each artist you follow or play, on Home and in Library → Following. It is there once now, with all of those artists under the title.
+- **New releases don't repeat from one section to the next.** What's under "From artists you follow" isn't under "New releases" or "New from similar artists" again because of another artist on it.
+- **One alert per release**, however many of your artists are on it. And "Not interested" hides it for all of them.
+
+## Install
+
+Download **KultrDL.ipa** below. Cheap, and by far the easiest: **FlareStore**, https://flarestore.vip/r/evropiani (a few dollars for a whole year, no computer). Free: Sideloadly (Windows, Mac), AltStore (Windows, Mac), SideStore or Impactor (Linux) with your own Apple ID. It installs over earlier versions and keeps your library. Step by step: https://github.com/evropiani/KultrDL_iOS/blob/main/docs/INSTALL.md
+
+Or add the source `https://evropiani.com/apps.json` to FlareStore, AltStore or SideStore, and new versions arrive as updates.
+"""####),
     ("1.7.3", ####"""
 A tap on a new-release alert opens KultrDL.
 

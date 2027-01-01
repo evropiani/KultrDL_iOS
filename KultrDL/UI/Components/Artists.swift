@@ -171,7 +171,7 @@ struct ReleaseRow: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(release.title).font(KFont.bodyLarge.weight(.medium)).foregroundStyle(c.ink).lineLimit(1)
                     if showArtist {
-                        Text(pick.artist).font(KFont.bodySmall).foregroundStyle(c.ink2).lineLimit(1)
+                        Text(pick.credit).font(KFont.bodySmall).foregroundStyle(c.ink2).lineLimit(1)
                     }
                     Text([pick.reason, Format.released(release.releaseDate)].compactMap { $0 }.joined(separator: " · "))
                         .font(KFont.bodySmall)

@@ -46,6 +46,52 @@ final class FollowingTests: XCTestCase {
         XCTAssertEqual(Following.newReleases([daftPunk], checked: checked, windowDays: 90, today: today).map(\.collection.title), ["Album", "Too old"])
     }
 
+    /** Deezer lists "Our Time" (album 771455261) under each of its three artists, without naming any. */
+    func testAReleaseByThreeArtistsFollowedComesOnce() {
+        let guetta = FollowedArtist(id: "deezer:542", name: "David Guetta", at: 1)
+        let garrix = FollowedArtist(id: "deezer:3968561", name: "Martin Garrix", at: 2)
+        let afrojack = FollowedArtist(id: "deezer:232463", name: "Afrojack", at: 3)
+        let all = [guetta, garrix, afrojack]
+        let song = release("Our Time", "2026-12-18", "single", id: "deezer:album:771455261")
+        let checked = [
+            guetta.id: ReleaseCheck(at: 1, releases: [song]),
+            garrix.id: ReleaseCheck(at: 1, releases: [song, release("Solo", "2026-12-04", "single")]),
+            afrojack.id: ReleaseCheck(at: 1, releases: [song]),
+        ]
+        let picks = Following.newReleases(all, checked: checked, windowDays: 30, today: today)
+        XCTAssertEqual(picks.map(\.collection.title), ["Our Time", "Solo"])
+        XCTAssertEqual(picks.map(\.credit), ["David Guetta, Martin Garrix, Afrojack", "Martin Garrix"])
+        XCTAssertEqual(picks[0].artist, "David Guetta")
+        XCTAssertTrue(picks[0].marks.contains(Keys.album("Afrojack", "Our Time")))
+        // "Not interested" under one artist, as until 1.7.3, or by the release itself: it's gone under all of them.
+        for dismissed in [Keys.album("Martin Garrix", "Our Time"), song.id] {
+            let left = Following.newReleases(all, checked: checked, windowDays: 30, rules: Rules(dismissed: [dismissed]), today: today)
+            XCTAssertEqual(left.map(\.collection.title), ["Solo"])
+        }
+        // Following only one of them still shows it.
+        XCTAssertEqual(Following.newReleases([afrojack], checked: checked, windowDays: 30, today: today).map(\.credit), ["Afrojack"])
+    }
+
+    func testTheSameTitleByTwoArtistsStaysTwoReleases() {
+        let checked = [
+            daftPunk.id: ReleaseCheck(at: 1, releases: [release("Home", "2026-12-18", "single", id: "deezer:album:1")]),
+            justice.id: ReleaseCheck(at: 1, releases: [release("Home", "2026-12-18", "single", id: "deezer:album:2")]),
+        ]
+        let picks = Following.newReleases([daftPunk, justice], checked: checked, windowDays: 30, today: today)
+        XCTAssertEqual(picks.map(\.credit), ["Daft Punk", "Justice"])
+    }
+
+    /** As with "Thank You (Not So Bad)": Dimitri Vegas & Like Mike have it twice, Tiësto only the second one. */
+    func testAnExplicitAndACleanVersionByTwoArtistsAreOneRelease() {
+        let one = release("Thank You", "2026-12-18", "single", id: "deezer:album:571241571")
+        let two = release("Thank You", "2026-12-18", "single", id: "deezer:album:513421571")
+        let checked = [daftPunk.id: ReleaseCheck(at: 1, releases: [two]), justice.id: ReleaseCheck(at: 1, releases: [one, two])]
+        for order in [[daftPunk, justice], [justice, daftPunk]] {
+            let picks = Following.newReleases(order, checked: checked, windowDays: 30, today: today)
+            XCTAssertEqual(picks.map(\.credit), [order.map(\.name).joined(separator: ", ")])
+        }
+    }
+
     func testDismissedAlbumsAndBlockedArtistsAreLeftOut() {
         let checked = ["deezer:70": ReleaseCheck(at: 1, releases: [
             release("Song", "2026-12-20", "single"),
