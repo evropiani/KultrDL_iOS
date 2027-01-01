@@ -220,7 +220,6 @@ jobs:
         timeout-minutes: 15
         run: |
           mkdir -p shots
-          command -v xcodegen >/dev/null || brew install --quiet xcodegen
           UDID=$(xcrun simctl list devices available -j | python3 -c "
           import json, sys
           devices = json.load(sys.stdin)['devices']
@@ -232,12 +231,40 @@ jobs:
           xcrun simctl boot "$UDID" || true
           xcrun simctl bootstatus "$UDID" -b
           xcrun simctl install "$UDID" build/Build/Products/Debug-iphonesimulator/KultrDL.app
-          (cd .github/pastecheck && xcodegen generate)
+          .github/scripts/xcodegen.sh .github/pastecheck
           status=0
           xcodebuild test -project .github/pastecheck/PasteCheck.xcodeproj -scheme PasteCheck \
             -destination "id=$UDID" -derivedDataPath build-paste > paste-full.log 2>&1 || status=$?
           grep -E "PASTECHECK|error:|Test Case|\*\* TEST" paste-full.log > shots/paste.log || tail -60 paste-full.log > shots/paste.log
           cat shots/paste.log
+          xcrun simctl shutdown "$UDID" || true
+          exit $status
+
+      # A new-release alert, tapped for real with KultrDL open, left and closed:
+      # a tap has to open KultrDL and keep it open (.github/tapcheck).
+      - name: Tap check
+        if: (github.ref != 'refs/heads/main') && hashFiles('KultrDL.xcodeproj/project.pbxproj') != ''
+        continue-on-error: true
+        timeout-minutes: 15
+        run: |
+          mkdir -p shots
+          UDID=$(xcrun simctl list devices available -j | python3 -c "
+          import json, sys
+          devices = json.load(sys.stdin)['devices']
+          for runtime in sorted((k for k in devices if 'iOS-26' in k), reverse=True):
+              phones = [d for d in devices[runtime] if d['name'].startswith('iPhone') and 'Pro' in d['name'] and 'Max' not in d['name']]
+              if phones:
+                  print(phones[0]['udid']); break
+          ")
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl install "$UDID" build/Build/Products/Debug-iphonesimulator/KultrDL.app
+          .github/scripts/xcodegen.sh .github/tapcheck
+          status=0
+          TEST_RUNNER_SHOTS="$PWD/shots" xcodebuild test -project .github/tapcheck/TapCheck.xcodeproj -scheme TapCheck \
+            -destination "id=$UDID" -derivedDataPath build-tap > tap-full.log 2>&1 || status=$?
+          grep -E "TAPCHECK|error:|Test Case|\*\* TEST" tap-full.log > shots/tap.log || tail -60 tap-full.log > shots/tap.log
+          cat shots/tap.log
           xcrun simctl shutdown "$UDID" || true
           exit $status
 

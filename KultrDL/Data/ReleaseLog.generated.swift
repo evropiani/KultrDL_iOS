@@ -2,6 +2,19 @@
 
 /** Every released version's notes (Markdown), newest first. */
 let RELEASE_LOG: [(version: String, notes: String)] = [
+    ("1.7.3", ####"""
+A tap on a new-release alert opens KultrDL.
+
+## Fixed
+
+- **Tapping an alert for new releases did nothing.** KultrDL crashed just as iOS was opening it, so you were back where you were. It now opens on Home, where the new releases are, whether it was in the background or closed.
+
+## Install
+
+Download **KultrDL.ipa** below. Cheap, and by far the easiest: **FlareStore**, https://flarestore.vip/r/evropiani (a few dollars for a whole year, no computer). Free: Sideloadly (Windows, Mac), AltStore (Windows, Mac), SideStore or Impactor (Linux) with your own Apple ID. It installs over earlier versions and keeps your library. Step by step: https://github.com/evropiani/KultrDL_iOS/blob/main/docs/INSTALL.md
+
+Or add the source `https://evropiani.com/apps.json` to FlareStore, AltStore or SideStore, and new versions arrive as updates.
+"""####),
     ("1.7.2", ####"""
 A tap on the song in iOS's own player opens KultrDL.
 

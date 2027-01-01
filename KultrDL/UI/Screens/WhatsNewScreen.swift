@@ -15,6 +15,13 @@ struct WhatsNewItem: Identifiable {
 @MainActor
 enum WhatsNew {
     static let notes: [String: [WhatsNewItem]] = [
+        "1.7.3": [
+            WhatsNewItem(
+                icon: "bell.badge.fill",
+                title: "Tap the alert, KultrDL opens",
+                text: "Tapping an alert for new releases opens KultrDL on Home, where they are. Before, KultrDL closed again right away."
+            ),
+        ],
         "1.7.2": [
             WhatsNewItem(
                 icon: "lock.iphone",

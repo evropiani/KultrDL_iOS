@@ -1,6 +1,7 @@
 #if DEBUG
 import Foundation
 import KultrDLCore
+import UserNotifications
 
 /**
  * For CI's simulator screenshots only (Debug builds). With KULTRDL_SCREEN
@@ -253,6 +254,12 @@ enum ScreenshotDriver {
             actions.selectTab(.settings)
             graph.ui.setPath([.recommendations, .navidrome], for: .settings)
             return note
+        case "alert":
+            // Away from Home, which is where a tap on the alert has to lead.
+            actions.selectTab(.settings)
+            let allowed = (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])) ?? false
+            graph.recommender.tellLater(12)
+            return "alerts allowed: \(allowed)"
         case "settings":
             actions.selectTab(.settings)
         case "whatsnew":

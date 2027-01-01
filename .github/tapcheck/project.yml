@@ -1,0 +1,25 @@
+# A UI test of its own, outside the app's project: made into an Xcode project
+# by XcodeGen on the CI machine (see "Tap check" in workflows/ios.yml).
+name: TapCheck
+options:
+  deploymentTarget:
+    iOS: "17.0"
+targets:
+  TapCheck:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [Tests]
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: app.kultr.dl.tapcheck
+        SWIFT_VERSION: "5.0"
+        CODE_SIGN_IDENTITY: "-"
+        CODE_SIGN_STYLE: Manual
+schemes:
+  TapCheck:
+    build:
+      targets:
+        TapCheck: [test]
+    test:
+      targets: [TapCheck]

@@ -21,3 +21,4 @@ __pycache__/
 
 # Made on the CI machine by XcodeGen
 .github/pastecheck/*.xcodeproj/
+.github/tapcheck/*.xcodeproj/

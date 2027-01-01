@@ -72,17 +72,24 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         graph.recommender.refreshIfStale()
     }
 
-    // A new-release alert was tapped: show Home, where they are.
-    nonisolated func userNotificationCenter(
-        _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse
-    ) async {
-        await MainActor.run {
-            let graph = AppGraph.shared
-            graph.actions.openedFromOutside = Date()
-            if graph.ui.playerOpen { graph.actions.closePlayer() }
-            graph.ui.tab = .home
-            graph.ui.setPath([], for: .home)
-        }
+    /**
+     * A new-release alert was tapped: show Home, where they are.
+     *
+     * Not as an async function: Swift then answers iOS from a background
+     * thread, and iOS, which is just bringing KultrDL to the front, ends it
+     * for that ("Call must be made on main thread"). The alert seemed to
+     * open nothing. CI taps one for real (.github/tapcheck).
+     */
+    func userNotificationCenter(
+        _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+        withCompletionHandler completionHandler: @escaping () -> Void
+    ) {
+        let graph = AppGraph.shared
+        graph.actions.openedFromOutside = Date()
+        if graph.ui.playerOpen { graph.actions.closePlayer() }
+        graph.ui.tab = .home
+        graph.ui.setPath([], for: .home)
+        completionHandler()
     }
 
     nonisolated func userNotificationCenter(

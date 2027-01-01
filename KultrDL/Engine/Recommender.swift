@@ -572,6 +572,11 @@ final class Recommender {
     @ObservationIgnored private(set) var lastTold = ""
 
     func forgetSeen(_ key: String) { cache.seenReleases[key] = nil }
+
+    /** For CI's tap check (.github/tapcheck): an alert like the real ones, [seconds] from now, with KultrDL open, left or closed by then. */
+    func tellLater(_ seconds: TimeInterval) {
+        notify([Alert(key: "tapcheck", artist: "Tap Check", title: "Tap me", type: "Single")], after: seconds)
+    }
     #endif
 
     /** The feed's releases not seen before, noted as seen. The first time there is nothing to compare with, so nothing to tell. */
@@ -634,7 +639,7 @@ final class Recommender {
         }
     }
 
-    private func notify(_ items: [Alert]) {
+    private func notify(_ items: [Alert], after seconds: TimeInterval? = nil) {
         let content = UNMutableNotificationContent()
         let followed = items.allSatisfy { graph.follows.isFollowing(name: $0.artist) }
         content.title = items.count == 1 ? "New from \(items[0].artist)" : "\(items.count) new releases from artists you \(followed ? "follow" : "play")"
@@ -644,7 +649,8 @@ final class Recommender {
         content.sound = .default
         content.userInfo = ["open": "home"]
         // Two of a kind, so that neither takes the other's place when both have news on the same day.
-        let request = UNNotificationRequest(identifier: followed ? "followed-releases" : "new-releases", content: content, trigger: nil)
+        let trigger = seconds.map { UNTimeIntervalNotificationTrigger(timeInterval: $0, repeats: false) }
+        let request = UNNotificationRequest(identifier: followed ? "followed-releases" : "new-releases", content: content, trigger: trigger)
         UNUserNotificationCenter.current().add(request) { error in
             if let error { print("KultrDL: New releases notification: \(error)") }
         }
